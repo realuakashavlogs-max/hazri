@@ -692,11 +692,11 @@ export const DailyPerformanceForm: React.FC<DailyPerformanceFormProps> = ({
 
       <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 space-y-2 shadow-sm">
         <label htmlFor="teacher-signature" className="block text-sm font-bold text-[var(--color-text)]">استاد کے دستخط</label>
-        <canvas id="teacher-signature" ref={signatureCanvasRef} width={700} height={180}
+        <canvas id="teacher-signature" ref={signatureCanvasRef} width={900} height={260}
           onPointerDown={(e) => { const canvas = signatureCanvasRef.current; if (!canvas) return; const rect = canvas.getBoundingClientRect(); const ctx = canvas.getContext('2d'); if (!ctx) return; canvas.setPointerCapture(e.pointerId); signatureDrawingRef.current = true; ctx.beginPath(); ctx.moveTo((e.clientX - rect.left) * canvas.width / rect.width, (e.clientY - rect.top) * canvas.height / rect.height); ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#172554'; }}
           onPointerMove={(e) => { const canvas = signatureCanvasRef.current; if (!canvas || !signatureDrawingRef.current) return; const rect = canvas.getBoundingClientRect(); const ctx = canvas.getContext('2d'); if (!ctx) return; ctx.lineTo((e.clientX - rect.left) * canvas.width / rect.width, (e.clientY - rect.top) * canvas.height / rect.height); ctx.stroke(); }}
           onPointerUp={finishSignature} onPointerCancel={finishSignature} onPointerLeave={() => { if (signatureDrawingRef.current) finishSignature(); }}
-          className="w-full h-28 rounded-xl border border-dashed border-[var(--color-border)] bg-white touch-none cursor-crosshair" />
+          className="w-full h-48 sm:h-56 rounded-2xl border border-dashed border-[var(--color-border)] bg-white touch-none cursor-crosshair" />
         <div className="flex justify-between items-center gap-2">
           <span className="text-xs text-[var(--color-muted)]">اوپر انگلی یا ماؤس سے دستخط کریں</span>
           <button type="button" onClick={() => { const canvas = signatureCanvasRef.current; canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height); setForm((prev) => ({ ...prev, teacher_signature: '' })); }} className="text-xs font-bold text-red-600">دستخط صاف کریں</button>
