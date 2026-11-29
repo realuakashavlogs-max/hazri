@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BadgeCheck, Save, Star, Users, Ban, ShieldOff } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 
-type Account = { id: string; full_name: string | null; email: string; is_blocked?: boolean };
+type Account = { id: string; full_name: string | null; email: string; is_blocked?: boolean; is_active?: boolean; last_sign_in_at?: string | null };
 type Recognition = { user_id: string; message: string; is_verified_active: boolean; is_message_active: boolean };
 export const AdminUserRecognition: React.FC<{ accounts: Account[]; adminId?: string; onAccountDeleted?: () => void }> = ({ accounts, adminId, onAccountDeleted }) => {
   const [userId,setUserId]=useState('');
