@@ -148,6 +148,12 @@ export const AdminDashboardPage: React.FC = () => {
 
 
 
+  const sortedAccounts = useMemo(() => [...accounts].sort((a, b) =>
+    Number(b.attendance_count || 0) - Number(a.attendance_count || 0) ||
+    Number(b.students_count || 0) - Number(a.students_count || 0) ||
+    new Date(b.last_sign_in_at || b.created_at).getTime() - new Date(a.last_sign_in_at || a.created_at).getTime()
+  ), [accounts]);
+
   const totals = useMemo(() => accounts.reduce((sum, account) => ({
     accounts: sum.accounts + 1,
     active: sum.active + (account.is_active ? 1 : 0),
@@ -242,7 +248,7 @@ export const AdminDashboardPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {accounts.map((account) => (
+                {sortedAccounts.map((account) => (
                   <tr key={account.id} className="border-t border-[var(--color-border)]">
                     <td className="p-3"><div className="font-bold text-[var(--color-text)]">{account.full_name || 'Unnamed account'}</div><div className="text-xs text-[var(--color-muted)]">{account.email}</div></td>
                     <td className="p-3 capitalize">{account.role}</td>
