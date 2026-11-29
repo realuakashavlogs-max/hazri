@@ -12,10 +12,12 @@ export const AdminUserRecognition: React.FC<{ accounts: Account[]; adminId?: str
   const [loading,setLoading]=useState(false);
   const [saving,setSaving]=useState(false);
   const [notice,setNotice]=useState('');
-  const [showVerified,setShowVerified]=useState(false);\n  const [showInactive,setShowInactive]=useState(false);
+  const [showVerified,setShowVerified]=useState(false);
+  const [showInactive,setShowInactive]=useState(false);
   const [verifiedUsers,setVerifiedUsers]=useState<Recognition[]>([]);
   const [blockedIds,setBlockedIds]=useState<string[]>(accounts.filter(a=>a.is_blocked).map(a=>a.id));
-  const [busyId,setBusyId]=useState('');\n  const [inactiveBusyId,setInactiveBusyId]=useState('');
+  const [busyId,setBusyId]=useState('');
+  const [inactiveBusyId,setInactiveBusyId]=useState('');
   useEffect(()=>{if(!userId||!supabase){setMessage('');setVerified(false);setMessageActive(true);return;}let live=true;setLoading(true);void supabase.from('admin_user_recognition').select('user_id,message,is_verified_active,is_message_active').eq('user_id',userId).maybeSingle().then(({data,error})=>{if(!live)return;if(error)setNotice(error.message);else{const row=data as Recognition|null;setMessage(row?.message||'');setVerified(Boolean(row?.is_verified_active));setMessageActive(row?.is_message_active??true);}setLoading(false);});return()=>{live=false;};},[userId]);
   const loadVerified=async()=>{if(!supabase)return;setBusyId('list');const {data,error}=await supabase.from('admin_user_recognition').select('user_id,message,is_verified_active,is_message_active').eq('is_verified_active',true).order('updated_at',{ascending:false});if(error)setNotice(error.message);else setVerifiedUsers((data||[]) as Recognition[]);setBusyId('');};
   const save=async()=>{if(!supabase||!userId)return;setSaving(true);setNotice('');const {error}=await supabase.from('admin_user_recognition').upsert({user_id:userId,message:message.trim(),is_verified_active:verified,is_message_active:messageActive,updated_by:adminId||null,updated_at:new Date().toISOString()},{onConflict:'user_id'});setNotice(error?error.message:'Saved successfully.');if(!error&&showVerified)await loadVerified();setSaving(false);};
