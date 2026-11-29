@@ -69,7 +69,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       )}
 
       <nav aria-label="Mobile bottom navigation"
-        className={`sm:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--color-surface)]/95 backdrop-blur-md border-t border-[var(--color-border)] px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] grid gap-0.5 print:hidden ${isAdmin ? 'grid-cols-5' : 'grid-cols-4'}`}
+        className={`sm:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--color-surface)]/95 backdrop-blur-md border-t border-[var(--color-border)] px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] grid grid-cols-5 gap-0.5 print:hidden`}
       >
         {sidebarLinks.map((item) => {
           const Icon = item.icon;
