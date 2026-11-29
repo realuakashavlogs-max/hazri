@@ -23,6 +23,7 @@ import {
   ArrowRight,
   CalendarCheck,
   MessageCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -65,6 +66,15 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <Button
+            size="lg"
+            variant="outline"
+            onClick={() => window.location.reload()}
+            className="gap-2"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>Refresh</span>
+          </Button>
           <Button
             size="lg"
             variant="outline"
