@@ -20,6 +20,7 @@ import { MessagesPage } from '../pages/app/MessagesPage';
 import { SettingsPage } from '../pages/app/SettingsPage';
 import { AdminLoginPage } from '../pages/admin/AdminLoginPage';
 import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage';
+import { AdminContactPage } from '../pages/app/AdminContactPage';
 
 const FullScreenLoader: React.FC = () => (
   <div className="min-h-screen flex items-center justify-center bg-[var(--color-bg)]">
@@ -50,6 +51,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="/admin" element={<AdminProtectedRoute><AdminDashboardPage /></AdminProtectedRoute>} />
+        <Route path="/contact-admin" element={<ProtectedRoute><AdminContactPage /></ProtectedRoute>} />
 
         {/* Protected Teacher Routes */}
         <Route
