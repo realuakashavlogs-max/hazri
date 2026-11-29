@@ -25,6 +25,12 @@ export function mapSupabaseUser(authUser: User, role: UserRole = 'user'): AuthUs
 }
 
 export const authService = {
+  async isUserBlocked(userId: string): Promise<boolean> {
+    if (!isSupabaseConfigured || !supabase || !userId) return false;
+    const { data, error } = await supabase.from('profiles').select('is_blocked').eq('id', userId).maybeSingle();
+    return !error && Boolean(data?.is_blocked);
+  },
+
   async fetchUserRole(userId: string): Promise<UserRole> {
     if (!isSupabaseConfigured || !supabase || !userId) return 'user';
     try {
