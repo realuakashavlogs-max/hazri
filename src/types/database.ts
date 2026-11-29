@@ -272,6 +272,12 @@ export type Database = {
         };
         Relationships: [];
       };
+      admin_user_recognition: {
+        Row: { user_id: string; message: string; is_verified_active: boolean; is_message_active: boolean; updated_at: string; updated_by: string | null };
+        Insert: { user_id: string; message?: string; is_verified_active?: boolean; is_message_active?: boolean; updated_at?: string; updated_by?: string | null };
+        Update: { message?: string; is_verified_active?: boolean; is_message_active?: boolean; updated_at?: string; updated_by?: string | null };
+        Relationships: [];
+      };
       classes: {
         Row: ClassItem;
         Insert: {
