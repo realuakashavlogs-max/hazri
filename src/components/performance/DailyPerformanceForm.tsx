@@ -578,20 +578,16 @@ export const DailyPerformanceForm: React.FC<DailyPerformanceFormProps> = ({
             {section.listened && section.key !== 'sabqi' && (
               <div className="space-y-1.5">
                 <label htmlFor={`${section.key}-para`} className="block text-sm font-bold text-[var(--color-text)]">
-                  {section.key === 'sabaq' ? 'سبق کا پارہ منتخب کریں' : section.key === 'sabqi' ? 'سبقی کا پارہ منتخب کریں' : 'منزل کا پارہ منتخب کریں'}
+                  {section.key === 'sabaq' ? 'سبق کا پارہ منتخب کریں' : 'منزل کا پارہ منتخب کریں'}
                 </label>
                 <select
                   id={`${section.key}-para`}
-                  value={section.key === 'sabaq' ? form.sabaq_para : section.key === 'sabqi' ? form.sabqi_para : form.manzil_para}
+                  value={section.key === 'sabaq' ? form.sabaq_para : form.manzil_para}
                   onChange={(e) => {
                     const value = e.target.value;
                     setSaveNotice(null);
                     setSaveError(null);
-                    setForm((prev) => section.key === 'sabaq'
-                      ? { ...prev, sabaq_para: value }
-                      : section.key === 'sabqi'
-                        ? { ...prev, sabqi_para: value }
-                        : { ...prev, manzil_para: value });
+                    setForm((prev) => section.key === 'sabaq' ? { ...prev, sabaq_para: value } : { ...prev, manzil_para: value });
                   }}
                   required
                   className="w-full min-h-[48px] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-3.5 py-2.5 text-sm font-semibold text-[var(--color-text)] focus:outline-none focus:ring-2 focus:ring-primary"
