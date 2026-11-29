@@ -20,6 +20,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     { to: '/classes', label: t('nav.classes'), icon: GraduationCap },
     { to: '/students', label: t('nav.students'), icon: Users },
     { to: '/messages', label: t('nav.messages'), icon: MessageCircle },
+    { to: '/contact-admin', label: 'ایڈمن سے رابطہ', icon: MessageCircle },
     { to: '/reports', label: t('nav.reports'), icon: BarChart3 },
     { to: '/settings', label: t('nav.settings'), icon: Settings },
   ];
