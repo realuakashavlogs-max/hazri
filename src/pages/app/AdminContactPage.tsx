@@ -22,8 +22,11 @@ export const AdminContactPage: React.FC = () => {
     const rows=(data||[]) as SupportMessage[];
     setMessages(rows);
     if(isAdmin){
-      const ids=[...new Set(rows.map(r=>r.user_id))];
-      if(ids.length){const {data:profiles,error:profileError}=await supabase.from('profiles').select('id,full_name,email').in('id',ids);if(profileError)setError(profileError.message);setContacts((profiles||[]) as Contact[]);if(!selected)setSelected(ids[0]);}
+      const {data:profiles,error:profileError}=await supabase.from('profiles').select('id,full_name,email').order('full_name');
+      if(profileError)setError(profileError.message);
+      const people=(profiles||[]) as Contact[];
+      setContacts(people);
+      if(!selected&&people.length)setSelected(people[0].id);
     }
     setLoading(false);
   };
