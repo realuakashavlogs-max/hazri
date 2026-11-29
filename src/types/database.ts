@@ -269,6 +269,7 @@ export type Database = {
         };
         Update: {
           full_name?: string | null;
+          is_blocked?: boolean;
         };
         Relationships: [];
       };
@@ -276,6 +277,12 @@ export type Database = {
         Row: { user_id: string; message: string; is_verified_active: boolean; is_message_active: boolean; updated_at: string; updated_by: string | null };
         Insert: { user_id: string; message?: string; is_verified_active?: boolean; is_message_active?: boolean; updated_at?: string; updated_by?: string | null };
         Update: { message?: string; is_verified_active?: boolean; is_message_active?: boolean; updated_at?: string; updated_by?: string | null };
+        Relationships: [];
+      };
+      admin_support_messages: {
+        Row: { id: string; user_id: string; sender_id: string; sender_role: 'user' | 'admin'; message: string; created_at: string; read_at: string | null };
+        Insert: { id?: string; user_id: string; sender_id: string; sender_role: 'user' | 'admin'; message: string; created_at?: string; read_at?: string | null };
+        Update: { read_at?: string | null };
         Relationships: [];
       };
       classes: {
