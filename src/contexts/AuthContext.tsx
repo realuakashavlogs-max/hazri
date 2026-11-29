@@ -52,6 +52,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (mounted) setUser(null);
         return;
       }
+      const blocked = await authService.isUserBlocked(sessionUser.id);
+      if (blocked) {
+        await supabase?.auth.signOut();
+        if (mounted) setUser(null);
+        return;
+      }
       const role = await authService.fetchUserRole(sessionUser.id);
       if (mounted) setUser(mapSupabaseUser(sessionUser, role));
     }
