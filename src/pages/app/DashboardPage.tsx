@@ -25,7 +25,6 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { UserRecognitionBanner } from '../../components/dashboard/UserRecognitionBanner';
 
 export const DashboardPage: React.FC = () => {
   const { t } = useTranslation();
@@ -48,7 +47,6 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <UserRecognitionBanner />
       {/* Greeting Header */}
       <div className="bg-[var(--color-surface)] rounded-3xl shadow-sm border border-[var(--color-border)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
