@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { RefreshCw, ShieldCheck, Users, GraduationCap, BookOpenCheck, ClipboardCheck, AlertCircle } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
@@ -169,6 +170,7 @@ export const AdminDashboardPage: React.FC = () => {
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="inline-flex items-center gap-2 text-primary text-xs font-bold uppercase tracking-wide"><ShieldCheck className="w-4 h-4" /> Secure Admin Area</div>
+          <Link to="/contact-admin" className="mt-2 inline-flex items-center gap-2 rounded-xl bg-primary text-white px-3 py-2 text-sm font-bold"><Users className="w-4 h-4"/> User Feedback & Replies</Link>
           <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-[var(--color-text)]">Admin Dashboard</h1>
           <p className="text-sm text-[var(--color-muted)] break-all">Signed in as {user?.email}</p>
         </div>
