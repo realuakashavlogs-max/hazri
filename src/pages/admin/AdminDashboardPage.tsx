@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, ShieldCheck, Users, GraduationCap, BookOpenCheck, ClipboardCheck, AlertCircle } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
+import { AdminUserRecognition } from '../../components/admin/AdminUserRecognition';
 
 type AdminAccount = {
   id: string;
@@ -158,6 +159,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   return (
     <div className="w-full max-w-6xl mx-auto space-y-5">
+      <AdminUserRecognition accounts={accounts} adminId={user?.id} />
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="inline-flex items-center gap-2 text-primary text-xs font-bold uppercase tracking-wide"><ShieldCheck className="w-4 h-4" /> Secure Admin Area</div>
