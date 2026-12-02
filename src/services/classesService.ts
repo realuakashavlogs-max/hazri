@@ -21,7 +21,7 @@ export const classesService = {
     return data || [];
   },
 
-  async createClass(params: { name: string; class_type: 'hifz' | 'nazira' | 'school_time' | 'other'; session_time?: 'morning' | 'evening' | null }): Promise<ClassItem> {
+  async createClass(params: { name: string; class_type: 'hifz' | 'nazira' | 'school_time' | 'other' | 'alim'; session_time?: 'morning' | 'evening' | null }): Promise<ClassItem> {
     ensureConfigured();
 
     const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -43,7 +43,7 @@ export const classesService = {
     return data;
   },
 
-  async updateClass(id: string, updates: { name: string; class_type: 'hifz' | 'nazira' | 'school_time' | 'other'; session_time?: 'morning' | 'evening' | null }): Promise<ClassItem> {
+  async updateClass(id: string, updates: { name: string; class_type: 'hifz' | 'nazira' | 'school_time' | 'other' | 'alim'; session_time?: 'morning' | 'evening' | null }): Promise<ClassItem> {
     ensureConfigured();
 
     const { data, error } = await supabase
