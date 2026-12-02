@@ -115,7 +115,7 @@ export type ParentMessage = {
   sent_at: string | null;
 };
 
-export type ClassType = 'hifz' | 'nazira' | 'school_time' | 'other';
+export type ClassType = 'hifz' | 'nazira' | 'school_time' | 'other' | 'alim';
 export type ClassSession = 'morning' | 'evening';
 
 export type ClassItem = {
