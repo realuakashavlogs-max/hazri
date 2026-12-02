@@ -30,7 +30,8 @@ export const PerformanceReportsPage: React.FC = () => {
   const { effectiveAppName } = useSettings();
   const { showToast } = useToast();
   const [searchParams] = useSearchParams();
-  const { classes } = useClasses();
+  const { classes: allClasses } = useClasses();
+  const classes = allClasses.filter((cls) => cls.class_type !== 'alim');
 
   const todayStr = new Date().toISOString().split('T')[0];
   const monthStartStr = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
