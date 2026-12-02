@@ -136,7 +136,7 @@ export const ClassesPage: React.FC = () => {
                   </div>
                   <div className="mb-3 flex flex-wrap gap-1.5 text-xs font-bold">
                     <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-                      {cls.class_type === 'hifz' ? 'فل حفظ' : cls.class_type === 'nazira' ? 'ناظرہ' : cls.class_type === 'school_time' ? 'اسکول ٹائم' : 'عام کلاس'}
+                      {cls.class_type === 'hifz' ? 'فل حفظ' : cls.class_type === 'nazira' ? 'ناظرہ' : cls.class_type === 'school_time' ? 'اسکول ٹائم' : cls.class_type === 'alim' ? 'درسِ نظامی — حاضری' : 'عام کلاس'}
                     </span>
                     {cls.class_type === 'school_time' && (
                       <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
@@ -210,6 +210,7 @@ export const ClassesPage: React.FC = () => {
               <option value="nazira">ناظرہ</option>
               <option value="school_time">اسکول ٹائم والے بچے</option>
               <option value="other">عام / دوسری کلاس</option>
+              <option value="alim">عالم کورس — صرف حاضری</option>
             </select>
           </div>
           {formClassType === 'school_time' && (
@@ -225,14 +226,38 @@ export const ClassesPage: React.FC = () => {
               </select>
             </div>
           )}
-          <Input
-            label={t('classes.name') + ' *'}
-            placeholder="e.g. Class 5, Hifz Batch A"
-            value={formName}
-            onChange={(e) => setFormName(e.target.value)}
-            required
-            autoFocus
-          />
+          {formClassType === 'alim' ? (
+            <div className="space-y-1.5">
+              <label className="block text-sm font-semibold text-[var(--color-text)]">درسِ نظامی کا درجہ منتخب کریں *</label>
+              <select value={formName} onChange={(e) => setFormName(e.target.value)} required
+                className="w-full min-h-[46px] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] px-3 text-sm text-[var(--color-text)]">
+                <option value="">درجہ منتخب کریں</option>
+                <option>ابتدائیہ</option>
+                <option>متوسطہ</option>
+                <option>ثانویہ عامہ — سال اول</option>
+                <option>ثانویہ عامہ — سال دوم</option>
+                <option>ثانویہ خاصہ — سال اول</option>
+                <option>ثانویہ خاصہ — سال دوم</option>
+                <option>عالیہ — سال اول</option>
+                <option>عالیہ — سال دوم</option>
+                <option>عالمیہ — سال اول</option>
+                <option>عالمیہ — سال دوم / دورۂ حدیث</option>
+                <option>دراساتِ دینیہ — سال اول</option>
+                <option>دراساتِ دینیہ — سال دوم</option>
+                <option>تخصصات</option>
+              </select>
+              <p className="text-xs text-[var(--color-muted)]">اس شعبے میں صرف طلبہ کی حاضری ہوگی؛ سبق، سبقی اور منزل کا فارم نہیں آئے گا۔</p>
+            </div>
+          ) : (
+            <Input
+              label={t('classes.name') + ' *'}
+              placeholder="e.g. Class 5, Hifz Batch A"
+              value={formName}
+              onChange={(e) => setFormName(e.target.value)}
+              required
+              autoFocus
+            />
+          )}
 
           <div className="flex justify-end gap-2 pt-2">
             <Button
