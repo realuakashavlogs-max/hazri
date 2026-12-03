@@ -10,7 +10,7 @@ import { Button } from '../../components/ui/Button';
 import { StatCard } from '../../components/ui/StatCard';
 import { SkeletonCard } from '../../components/ui/Skeleton';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { exportAttendanceCsv, exportAttendancePdf } from '../../lib/exporters';
+import { exportAttendanceCsv, exportAttendanceExcel, exportAttendancePdf } from '../../lib/exporters';
 import {
   Download,
   Printer,
@@ -107,6 +107,18 @@ export const ReportsPage: React.FC = () => {
     showToast('CSV exported!', 'success');
   };
 
+  const handleExportExcel = () => {
+    if (!currentClass) return;
+    exportAttendanceExcel({
+      className: currentClass.name,
+      dateRange: { start: startDate, end: endDate },
+      students: displayedStudents,
+      records: filteredRecords,
+      appName: effectiveAppName,
+    });
+    showToast(t('reports.excel_downloaded'), 'success');
+  };
+
   const handleExportPdf = () => {
     if (!currentClass) return;
     exportAttendancePdf({
@@ -145,7 +157,11 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         {displayedStudents.length > 0 && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button variant="outline" size="md" onClick={handleExportExcel} className="gap-1.5">
+              <Download className="w-4 h-4" />
+              <span>{t('reports.export_excel')}</span>
+            </Button>
             <Button variant="outline" size="md" onClick={handleExportPdf} className="gap-1.5">
               <Printer className="w-4 h-4" />
               <span>{t('reports.print_pdf')}</span>

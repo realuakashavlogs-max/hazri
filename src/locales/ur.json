@@ -140,6 +140,8 @@
     "all_students": "تمام طلباء",
     "overall_rate": "حاضری کی شرح",
     "export_csv": "CSV ایکسپورٹ",
+    "export_excel": "ایکسِل ڈاؤن لوڈ",
+    "excel_downloaded": "حاضری کی ایکسِل رپورٹ ڈاؤن لوڈ ہو گئی!",
     "print_pdf": "PDF ڈاؤن لوڈ",
     "student": "طالب علم",
     "present": "حاضر",

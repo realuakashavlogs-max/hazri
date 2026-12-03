@@ -140,6 +140,8 @@
     "all_students": "All Students",
     "overall_rate": "Attendance Rate",
     "export_csv": "Export CSV",
+    "export_excel": "Export Excel",
+    "excel_downloaded": "Excel attendance report downloaded!",
     "print_pdf": "Export PDF",
     "student": "Student",
     "present": "Present",
