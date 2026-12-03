@@ -67,6 +67,140 @@ export function exportAttendanceCsv(params: {
   URL.revokeObjectURL(url);
 }
 
+
+function escapeSpreadsheetXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function exportAttendanceExcel(params: {
+  className: string;
+  dateRange: { start: string; end: string };
+  students: Student[];
+  records: AttendanceRecord[];
+  appName: string;
+}): void {
+  const { className, dateRange, students, records, appName } = params;
+  const dates: string[] = [];
+  const cursor = new Date(`${dateRange.start}T12:00:00`);
+  const lastDate = new Date(`${dateRange.end}T12:00:00`);
+  while (cursor <= lastDate) {
+    dates.push(cursor.toISOString().slice(0, 10));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  const recordMap = new Map(
+    records.map((record) => [`${record.student_id}|${record.attendance_date}`, record.status])
+  );
+  const xmlCell = (value: string | number, type: 'String' | 'Number' = 'String') =>
+    `<Cell><Data ss:Type="${type}">${type === 'String' ? escapeSpreadsheetXml(String(value)) : value}</Data></Cell>`;
+  const headerCell = (value: string) =>
+    `<Cell ss:StyleID="Header"><Data ss:Type="String">${escapeSpreadsheetXml(value)}</Data></Cell>`;
+
+  const detailRows = students.map((student) => {
+    const studentRecords = records.filter((record) => record.student_id === student.id);
+    const present = studentRecords.filter((record) => isPresentStatus(record.status)).length;
+    const absent = studentRecords.filter((record) => record.status === 'absent').length;
+    const late = studentRecords.filter((record) => record.status === 'late').length;
+    const leave = studentRecords.filter((record) => record.status === 'leave').length;
+    const total = studentRecords.length;
+    const rate = total ? Number(((present / total) * 100).toFixed(1)) : 0;
+    const dailyCells = dates.map((date) => {
+      const status = recordMap.get(`${student.id}|${date}`);
+      const label = status
+        ? ({ present: 'Present', absent: 'Absent', late: 'Late', leave: 'Leave' } as const)[status]
+        : '-';
+      return xmlCell(label);
+    });
+    return `<Row>${[
+      xmlCell(student.roll_no || '-'),
+      xmlCell(student.name),
+      ...dailyCells,
+      xmlCell(total, 'Number'),
+      xmlCell(present, 'Number'),
+      xmlCell(absent, 'Number'),
+      xmlCell(late, 'Number'),
+      xmlCell(leave, 'Number'),
+      xmlCell(rate, 'Number'),
+    ].join('')}</Row>`;
+  });
+
+  const summaryRows = students.map((student) => {
+    const studentRecords = records.filter((record) => record.student_id === student.id);
+    const present = studentRecords.filter((record) => isPresentStatus(record.status)).length;
+    const absent = studentRecords.filter((record) => record.status === 'absent').length;
+    const late = studentRecords.filter((record) => record.status === 'late').length;
+    const leave = studentRecords.filter((record) => record.status === 'leave').length;
+    const total = studentRecords.length;
+    const rate = total ? Number(((present / total) * 100).toFixed(1)) : 0;
+    return `<Row>${[
+      xmlCell(student.roll_no || '-'),
+      xmlCell(student.name),
+      xmlCell(total, 'Number'),
+      xmlCell(present, 'Number'),
+      xmlCell(absent, 'Number'),
+      xmlCell(late, 'Number'),
+      xmlCell(leave, 'Number'),
+      xmlCell(rate, 'Number'),
+    ].join('')}</Row>`;
+  });
+
+  const detailHeaders = [
+    headerCell('Roll No'),
+    headerCell('Student Name'),
+    ...dates.map(headerCell),
+    ...['Total Sessions', 'Present', 'Absent', 'Late', 'Leave', 'Attendance %'].map(headerCell),
+  ].join('');
+  const summaryHeaders = [
+    'Roll No', 'Student Name', 'Total Sessions', 'Present', 'Absent', 'Late', 'Leave', 'Attendance %',
+  ].map(headerCell).join('');
+
+  const workbook = `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+ xmlns:o="urn:schemas-microsoft-com:office:office"
+ xmlns:x="urn:schemas-microsoft-com:office:excel"
+ xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Styles>
+  <Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Center"/><Font ss:FontName="Arial" ss:Size="10"/></Style>
+  <Style ss:ID="Header"><Interior ss:Color="#DBEAFE" ss:Pattern="Solid"/><Font ss:Bold="1" ss:Color="#1E3A8A"/><Alignment ss:Horizontal="Center" ss:Vertical="Center" ss:WrapText="1"/></Style>
+ </Styles>
+ <Worksheet ss:Name="Daily Attendance">
+  <Table>
+   <Row><Cell ss:MergeAcross="${Math.max(1, dates.length + 7)}"><Data ss:Type="String">${escapeSpreadsheetXml(appName)} - ${escapeSpreadsheetXml(className)}</Data></Cell></Row>
+   <Row><Cell ss:MergeAcross="${Math.max(1, dates.length + 7)}"><Data ss:Type="String">Period: ${dateRange.start} to ${dateRange.end}</Data></Cell></Row>
+   <Row>${detailHeaders}</Row>
+   ${detailRows.join('\n   ')}
+  </Table>
+  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>3</SplitHorizontal><TopRowBottomPane>3</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions>
+ </Worksheet>
+ <Worksheet ss:Name="Summary">
+  <Table>
+   <Row><Cell ss:MergeAcross="7"><Data ss:Type="String">${escapeSpreadsheetXml(appName)} - Attendance Summary</Data></Cell></Row>
+   <Row><Cell ss:MergeAcross="7"><Data ss:Type="String">Class: ${escapeSpreadsheetXml(className)} | Period: ${dateRange.start} to ${dateRange.end}</Data></Cell></Row>
+   <Row>${summaryHeaders}</Row>
+   ${summaryRows.join('\n   ')}
+  </Table>
+ </Worksheet>
+</Workbook>`;
+
+  const blob = new Blob(['\uFEFF', workbook], {
+    type: 'application/vnd.ms-excel;charset=utf-8;',
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `Hazri_Attendance_${className.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${dateRange.start}_to_${dateRange.end}.xls`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(url);
+}
+
 export function exportAttendancePdf(params: {
   className: string;
   dateRange: { start: string; end: string };
