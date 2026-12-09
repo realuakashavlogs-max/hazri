@@ -183,9 +183,9 @@ export const performanceService = {
       }
       throw error;
     }
-  }
+  },
 
-    async getPerformanceForStudent(params: {
+  async getPerformanceForStudent(params: {
     userId: string;
     studentId: string;
     startDate?: string;
@@ -226,9 +226,9 @@ export const performanceService = {
       if (networkFailure) return mergePendingPerformance(cachedMatching, pendingMatching);
       throw error;
     }
-  }
+  },
 
-    async getPerformanceForUserDate(
+  async getPerformanceForUserDate(
     userId: string,
     recordDate: string
   ): Promise<StudentDailyPerformance[]> {
@@ -258,9 +258,9 @@ export const performanceService = {
       if (networkFailure) return mergePendingPerformance(cachedMatching, pendingMatching);
       throw error;
     }
-  }
+  },
 
-    async getPerformanceForRange(params: {
+  async getPerformanceForRange(params: {
     userId: string;
     classId?: string;
     studentId?: string;
@@ -302,9 +302,9 @@ export const performanceService = {
       if (networkFailure) return mergePendingPerformance(cachedMatching, pendingMatching);
       throw error;
     }
-  }
+  },
 
-    async savePerformanceRecord(
+  async savePerformanceRecord(
     input: StudentDailyPerformanceInput
   ): Promise<{ queuedOffline: boolean; record: StudentDailyPerformance }> {
     ensureConfigured();
