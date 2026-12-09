@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import type { ClassItem } from '../types/database';
-import { getCachedRows, getCachedSnapshotCount, saveCachedRows, deleteCachedRow, OfflineCacheMissError } from '../lib/offlineQueue';
+import { getCachedRows, getCachedSnapshotCount, saveCachedRows, replaceCachedRows, deleteCachedRow, OfflineCacheMissError } from '../lib/offlineQueue';
 
 function ensureConfigured() {
   if (!isSupabaseConfigured || !supabase) {
@@ -27,8 +27,8 @@ export const classesService = {
         .order('name', { ascending: true });
       if (error) throw error;
       const fresh = (data || []) as ClassItem[];
-      await saveCachedRows('cached_classes', userId, fresh);
-      return fresh.length > 0 || cachedRows.length === 0 ? fresh : cachedRows;
+      await replaceCachedRows('cached_classes', userId, fresh);
+      return fresh;
     } catch (error) {
       const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
         error instanceof TypeError || /fetch|network|offline|timeout|abort|signal is aborted/i.test(String((error as Error)?.message || error));
