@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useClasses } from '../../hooks/useClasses';
 import { useStudents } from '../../hooks/useStudents';
-import { useUserPerformanceForDate, useStudentPerformanceHistory } from '../../hooks/usePerformance';
+import { useUserPerformanceForDate, usePerformanceRange } from '../../hooks/usePerformance';
 import { DailyPerformanceForm } from '../../components/performance/DailyPerformanceForm';
 import { ParentMessageComposerModal } from '../../components/messaging/ParentMessageComposerModal';
 import { SkeletonCard } from '../../components/ui/Skeleton';
@@ -52,8 +52,8 @@ export const DailyPerformancePage: React.FC = () => {
 
   const { students, isLoading: studentsLoading, isError: studentsError, error: studentLoadError } = useStudents(selectedClassId);
   const { records: dateRecords } = useUserPerformanceForDate(selectedDate);
-  // Prime the local database with the selected student's full Sabaq history while online.
-  useStudentPerformanceHistory(selectedStudentId);
+  // Prime IndexedDB with all class Sabaq history while online, not only the currently selected date.
+  usePerformanceRange({ startDate: '2000-01-01', endDate: '2100-01-01' });
 
   useEffect(() => {
     if (urlStudentId && students.some((s) => s.id === urlStudentId)) {
