@@ -21,6 +21,7 @@ export function usePerformanceRecordForDate(studentId: string, recordDate: strin
   return {
     record: query.data ?? null,
     isLoading: query.isLoading,
+    isError: query.isError,
     error: query.error,
   };
 }
