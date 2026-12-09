@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import type { ClassItem } from '../types/database';
-import { getCachedRows, getCachedSnapshotCount, saveCachedRows, OfflineCacheMissError } from '../lib/offlineQueue';
+import { getCachedRows, getCachedSnapshotCount, saveCachedRows, deleteCachedRow, OfflineCacheMissError } from '../lib/offlineQueue';
 
 function ensureConfigured() {
   if (!isSupabaseConfigured || !supabase) {
@@ -59,6 +59,7 @@ export const classesService = {
       .single();
 
     if (error) throw error;
+    await saveCachedRows('cached_classes', data.user_id, [data as ClassItem]);
     return data;
   },
 
@@ -73,6 +74,7 @@ export const classesService = {
       .single();
 
     if (error) throw error;
+    await saveCachedRows('cached_classes', data.user_id, [data as ClassItem]);
     return data;
   },
 
@@ -81,5 +83,6 @@ export const classesService = {
 
     const { error } = await supabase.from('classes').delete().eq('id', id);
     if (error) throw error;
+    await deleteCachedRow('cached_classes', id);
   },
 };
