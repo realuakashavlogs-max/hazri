@@ -207,17 +207,25 @@ export const performanceService = {
     }
 
     try {
-      let query = supabase
-        .from('student_daily_performance')
-        .select(PERFORMANCE_COLUMNS)
-        .eq('user_id', params.userId)
-        .eq('student_id', params.studentId)
-        .order('record_date', { ascending: false });
-      if (params.startDate) query = query.gte('record_date', params.startDate);
-      if (params.endDate) query = query.lte('record_date', params.endDate);
-      const { data, error } = await query;
-      if (error) throw error;
-      const fresh = ((data as unknown) as StudentDailyPerformance[]) || [];
+      const fresh: StudentDailyPerformance[] = [];
+      let pageFrom = 0;
+      while (true) {
+        let query = supabase
+          .from('student_daily_performance')
+          .select(PERFORMANCE_COLUMNS)
+          .eq('user_id', params.userId)
+          .eq('student_id', params.studentId)
+          .order('record_date', { ascending: false })
+          .range(pageFrom, pageFrom + 999);
+        if (params.startDate) query = query.gte('record_date', params.startDate);
+        if (params.endDate) query = query.lte('record_date', params.endDate);
+        const { data, error } = await query;
+        if (error) throw error;
+        const page = ((data as unknown) as StudentDailyPerformance[]) || [];
+        fresh.push(...page);
+        if (page.length < 1000) break;
+        pageFrom += 1000;
+      }
       await saveCachedRows('cached_performance', params.userId, fresh.map(hydrateRecord));
       return mergePendingPerformance(fresh.length > 0 || cachedMatching.length === 0 ? fresh : cachedMatching, pendingMatching);
     } catch (error) {
@@ -282,18 +290,26 @@ export const performanceService = {
       return mergePendingPerformance(cachedMatching, pendingMatching);
     }
     try {
-      let query = supabase
-        .from('student_daily_performance')
-        .select(PERFORMANCE_COLUMNS)
-        .eq('user_id', params.userId)
-        .gte('record_date', params.startDate)
-        .lte('record_date', params.endDate)
-        .order('record_date', { ascending: false });
-      if (params.classId) query = query.eq('class_id', params.classId);
-      if (params.studentId) query = query.eq('student_id', params.studentId);
-      const { data, error } = await query;
-      if (error) throw error;
-      const fresh = ((data as unknown) as StudentDailyPerformance[]) || [];
+      const fresh: StudentDailyPerformance[] = [];
+      let pageFrom = 0;
+      while (true) {
+        let query = supabase
+          .from('student_daily_performance')
+          .select(PERFORMANCE_COLUMNS)
+          .eq('user_id', params.userId)
+          .gte('record_date', params.startDate)
+          .lte('record_date', params.endDate)
+          .order('record_date', { ascending: false })
+          .range(pageFrom, pageFrom + 999);
+        if (params.classId) query = query.eq('class_id', params.classId);
+        if (params.studentId) query = query.eq('student_id', params.studentId);
+        const { data, error } = await query;
+        if (error) throw error;
+        const page = ((data as unknown) as StudentDailyPerformance[]) || [];
+        fresh.push(...page);
+        if (page.length < 1000) break;
+        pageFrom += 1000;
+      }
       await saveCachedRows('cached_performance', params.userId, fresh.map(hydrateRecord));
       return mergePendingPerformance(fresh.length > 0 || cachedMatching.length === 0 ? fresh : cachedMatching, pendingMatching);
     } catch (error) {
