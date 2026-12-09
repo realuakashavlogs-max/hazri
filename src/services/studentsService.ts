@@ -69,7 +69,7 @@ export const studentsService = {
       }
       throw error;
     }
-  }
+  },
 
   async createStudent(params: {
     classId: string;
