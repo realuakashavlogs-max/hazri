@@ -26,7 +26,7 @@ export const DailyPerformancePage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { classes: allClasses, isLoading: classesLoading } = useClasses();
+  const { classes: allClasses, isLoading: classesLoading, isError: classesError } = useClasses();
   const classes = allClasses.filter((cls) => cls.class_type !== 'alim');
 
   const urlClassId = searchParams.get('classId') || '';
