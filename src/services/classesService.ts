@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import type { ClassItem } from '../types/database';
+import { getCachedRows, getCachedSnapshotCount, saveCachedRows, OfflineCacheMissError } from '../lib/offlineQueue';
 
 function ensureConfigured() {
   if (!isSupabaseConfigured || !supabase) {
@@ -10,16 +11,34 @@ function ensureConfigured() {
 export const classesService = {
   async getClasses(userId: string): Promise<ClassItem[]> {
     ensureConfigured();
+    const cachedRows = await getCachedRows<ClassItem>('cached_classes', userId);
+    const snapshotCount = await getCachedSnapshotCount('cached_classes', userId);
 
-    const { data, error } = await supabase
-      .from('classes')
-      .select('id, user_id, name, class_type, session_time, created_at')
-      .eq('user_id', userId)
-      .order('name', { ascending: true });
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      if (cachedRows.length > 0 || snapshotCount === 0) return cachedRows;
+      throw new OfflineCacheMissError('Class list');
+    }
 
-    if (error) throw error;
-    return data || [];
-  },
+    try {
+      const { data, error } = await supabase
+        .from('classes')
+        .select('id, user_id, name, class_type, session_time, created_at')
+        .eq('user_id', userId)
+        .order('name', { ascending: true });
+      if (error) throw error;
+      const fresh = (data || []) as ClassItem[];
+      await saveCachedRows('cached_classes', userId, fresh);
+      return fresh.length > 0 || cachedRows.length === 0 ? fresh : cachedRows;
+    } catch (error) {
+      const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
+        error instanceof TypeError || /fetch|network|offline|timeout/i.test(String((error as Error)?.message || error));
+      if (networkFailure) {
+        if (cachedRows.length > 0 || snapshotCount === 0) return cachedRows;
+        throw new OfflineCacheMissError('Class list');
+      }
+      throw error;
+    }
+  }
 
   async createClass(params: { name: string; class_type: 'hifz' | 'nazira' | 'school_time' | 'other' | 'alim'; session_time?: 'morning' | 'evening' | null }): Promise<ClassItem> {
     ensureConfigured();
