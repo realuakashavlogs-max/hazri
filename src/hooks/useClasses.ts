@@ -39,6 +39,8 @@ export function useClasses() {
   return {
     classes: query.data || [],
     isLoading: query.isLoading,
+    isError: query.isError,
+    error: query.error,
     createClass: createClassMutation.mutateAsync,
     updateClass: updateClassMutation.mutateAsync,
     deleteClass: deleteClassMutation.mutateAsync,
