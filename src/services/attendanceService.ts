@@ -17,7 +17,7 @@ import {
 function isNetworkFailure(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error || '');
   return (typeof navigator !== 'undefined' && !navigator.onLine) ||
-    error instanceof TypeError || /fetch|network|offline|timeout|failed to fetch/i.test(message);
+    error instanceof TypeError || /fetch|network|offline|timeout|failed to fetch|abort|signal is aborted/i.test(message);
 }
 
 function ensureConfigured() {
