@@ -292,9 +292,9 @@ export async function getTotalPendingSyncCount(userId?: string): Promise<number>
 
 export async function clearOfflineDataForUser(userId?: string): Promise<void> {
   const db = await getDB();
+  // Preserve pending writes on sign-out/account switch. They are user-scoped and must
+  // survive until that same account signs in again and the server confirms sync.
   const stores = [
-    'pending_attendance',
-    'pending_performance',
     'cached_classes',
     'cached_students',
     'cached_attendance',
