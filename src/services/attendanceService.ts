@@ -317,7 +317,7 @@ export const attendanceService = {
       if (isNetworkFailure(error)) return queueLocally();
       throw error;
     }
-  }
+  },
 
   async flushOfflineQueue(userId: string): Promise<number> {
     if (
