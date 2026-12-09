@@ -7,6 +7,7 @@ import { useToast } from '../../contexts/ToastContext';
 import { useMessagingSettings } from '../../hooks/useMessaging';
 import { FIXED_STATUSES } from '../../lib/statuses';
 import { DEFAULT_LOCAL_SETTINGS } from '../../services/settingsService';
+import { getOfflineDiagnostics } from '../../lib/offlineQueue';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { ColorPicker, DEFAULT_COLOR_SWATCHES } from '../../components/ui/ColorPicker';
@@ -37,6 +38,8 @@ export const SettingsPage: React.FC = () => {
     updateSettings,
     toggleDarkMode,
     toggleLanguage,
+    pendingOfflineCount,
+    syncNow,
   } = useSettings();
 
   const [appName, setAppName] = useState(settings.app_display_name || 'Hazri Book');
@@ -46,6 +49,21 @@ export const SettingsPage: React.FC = () => {
   const [whatsappConfig, setWhatsappConfig] = useState<{ configured: boolean; appId: string; configId: string } | null>(null);
   const [whatsappConnection, setWhatsappConnection] = useState<any>(null);
   const [whatsappBusy, setWhatsappBusy] = useState(false);
+  const [offlineDiagnostics, setOfflineDiagnostics] = useState<Awaited<ReturnType<typeof getOfflineDiagnostics>> | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const refreshDiagnostics = async () => {
+      const result = await getOfflineDiagnostics(user?.id);
+      if (active) setOfflineDiagnostics(result);
+    };
+    void refreshDiagnostics();
+    const interval = window.setInterval(refreshDiagnostics, 10000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     setAppName(settings.app_display_name || 'Hazri Book');
@@ -176,6 +194,35 @@ export const SettingsPage: React.FC = () => {
         <p className="text-sm text-[var(--color-muted)]">
           Personalize theme colors, dark mode, language, and WhatsApp message template
         </p>
+      </div>
+
+      {/* Offline-first local data diagnostics */}
+      <div className="bg-[var(--color-surface)] rounded-2xl shadow-sm border border-[var(--color-border)] p-5 space-y-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h2 className="font-bold text-base text-[var(--color-text)]">Offline data on this device</h2>
+            <p className="text-xs text-[var(--color-muted)] mt-1">Only data previously downloaded while online is available offline.</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => void syncNow()}>Sync now</Button>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {[
+            ['Students', offlineDiagnostics?.cachedStudents],
+            ['Classes', offlineDiagnostics?.cachedClasses],
+            ['Attendance', offlineDiagnostics?.cachedAttendance],
+            ['Sabaq records', offlineDiagnostics?.cachedPerformance],
+          ].map(([label, count]) => (
+            <div key={String(label)} className="rounded-xl bg-[var(--color-bg)] border border-[var(--color-border)] p-3">
+              <p className="text-[11px] text-[var(--color-muted)]">{label}</p>
+              <p className="text-lg font-extrabold text-[var(--color-text)]">{count ?? '—'}</p>
+            </div>
+          ))}
+        </div>
+        <div className="text-xs text-[var(--color-muted)] flex flex-wrap gap-x-4 gap-y-1">
+          <span>IndexedDB: {offlineDiagnostics?.database || 'checking…'}</span>
+          <span>Pending sync: {pendingOfflineCount}</span>
+          <span>Last successful sync: {offlineDiagnostics?.lastSuccessfulSync ? new Date(offlineDiagnostics.lastSuccessfulSync).toLocaleString() : 'Not yet recorded'}</span>
+        </div>
       </div>
 
       {/* Teacher Account & Display Name Card */}
