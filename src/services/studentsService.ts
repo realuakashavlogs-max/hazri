@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import type { PreferredContactChannel, Student } from '../types/database';
-import { getCachedRows, getCachedSnapshotCount, saveCachedRows, deleteCachedRow, OfflineCacheMissError } from '../lib/offlineQueue';
+import { getCachedRows, getCachedSnapshotCount, saveCachedRows, replaceCachedRows, deleteCachedRow, OfflineCacheMissError } from '../lib/offlineQueue';
 
 function ensureConfigured() {
   if (!isSupabaseConfigured || !supabase) {
@@ -52,14 +52,14 @@ export const studentsService = {
           .order('name', { ascending: true });
         if (fallback.error) throw fallback.error;
         const fresh = (fallback.data || []) as Student[];
-        await saveCachedRows('cached_students', userId, fresh);
-        return filterClass(fresh.length > 0 || cachedRows.length === 0 ? fresh : cachedRows);
+        await replaceCachedRows('cached_students', userId, fresh);
+        return filterClass(fresh);
       }
       if (error) throw error;
 
       const fresh = (data || []) as Student[];
-      await saveCachedRows('cached_students', userId, fresh);
-      return filterClass(fresh.length > 0 || cachedRows.length === 0 ? fresh : cachedRows);
+      await replaceCachedRows('cached_students', userId, fresh);
+      return filterClass(fresh);
     } catch (error) {
       const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
         error instanceof TypeError || /fetch|network|offline|timeout|abort|signal is aborted/i.test(String((error as Error)?.message || error));
