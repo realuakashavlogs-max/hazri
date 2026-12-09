@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import type { PreferredContactChannel, Student } from '../types/database';
-import { getCachedRows, getCachedSnapshotCount, saveCachedRows, OfflineCacheMissError } from '../lib/offlineQueue';
+import { getCachedRows, getCachedSnapshotCount, saveCachedRows, deleteCachedRow, OfflineCacheMissError } from '../lib/offlineQueue';
 
 function ensureConfigured() {
   if (!isSupabaseConfigured || !supabase) {
@@ -120,10 +120,12 @@ export const studentsService = {
         .select(CORE_STUDENT_COLUMNS)
         .single();
       if (fallback.error) throw fallback.error;
+      await saveCachedRows('cached_students', (fallback.data as Student).user_id, [fallback.data as Student]);
       return fallback.data as Student;
     }
 
     if (error) throw error;
+    await saveCachedRows('cached_students', (data as Student).user_id, [data as Student]);
     return data as Student;
   },
 
@@ -167,6 +169,7 @@ export const studentsService = {
       .insert(parsed)
       .select(CORE_STUDENT_COLUMNS);
     if (error) throw error;
+    if (data?.length) await saveCachedRows('cached_students', data[0].user_id, data as Student[]);
     return data?.length || 0;
   },
 
@@ -221,10 +224,12 @@ export const studentsService = {
         .select(CORE_STUDENT_COLUMNS)
         .single();
       if (fallback.error) throw fallback.error;
+      await saveCachedRows('cached_students', (fallback.data as Student).user_id, [fallback.data as Student]);
       return fallback.data as Student;
     }
 
     if (error) throw error;
+    await saveCachedRows('cached_students', (data as Student).user_id, [data as Student]);
     return data as Student;
   },
 
@@ -233,5 +238,6 @@ export const studentsService = {
 
     const { error } = await supabase.from('students').delete().eq('id', id);
     if (error) throw error;
+    await deleteCachedRow('cached_students', id);
   },
 };
