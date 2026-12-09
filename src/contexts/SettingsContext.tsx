@@ -63,25 +63,47 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // from the 15-second write-queue retry loop.
   const warmOfflineCache = useCallback(async () => {
     if (!user || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
-    try {
-      const classes = await classesService.getClasses(user.id);
-      await studentsService.getStudents(user.id);
-      await Promise.all(classes.map((cls) =>
-        attendanceService.getAttendanceForRange({
+
+    // Warm each data family independently. A temporary failure in one Supabase
+    // query must not prevent the other datasets from being cached for offline use.
+    const jobs: Array<{ name: string; run: () => Promise<unknown> }> = [
+      { name: 'classes', run: () => classesService.getClasses(user.id) },
+      { name: 'students', run: () => studentsService.getStudents(user.id) },
+      {
+        name: 'attendance',
+        run: async () => {
+          const classes = await classesService.getClasses(user.id);
+          const results = await Promise.allSettled(classes.map((cls) =>
+            attendanceService.getAttendanceForRange({
+              userId: user.id,
+              classId: cls.id,
+              startDate: '2000-01-01',
+              endDate: '2100-01-01',
+            })
+          ));
+          const failed = results.filter((result) => result.status === 'rejected');
+          if (failed.length) {
+            throw new Error(`Attendance cache failed for ${failed.length} class(es).`);
+          }
+          return results;
+        },
+      },
+      {
+        name: 'performance',
+        run: () => performanceService.getPerformanceForRange({
           userId: user.id,
-          classId: cls.id,
           startDate: '2000-01-01',
           endDate: '2100-01-01',
-        })
-      ));
-      await performanceService.getPerformanceForRange({
-        userId: user.id,
-        startDate: '2000-01-01',
-        endDate: '2100-01-01',
-      });
-    } catch (error) {
-      console.error('[Hazri offline] Initial offline cache download failed:', error);
-    }
+        }),
+      },
+    ];
+
+    const results = await Promise.allSettled(jobs.map((job) => job.run()));
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        console.error(`[Hazri offline] Failed to warm ${jobs[index].name} cache:`, result.reason);
+      }
+    });
   }, [user?.id]);
 
   useEffect(() => {
