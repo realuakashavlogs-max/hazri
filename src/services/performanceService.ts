@@ -196,7 +196,7 @@ export const performanceService = {
       getAllPendingPerformance(params.userId),
       getCachedRows<StudentDailyPerformance>('cached_performance', params.userId),
     ]);
-    const matches = (row: StudentDailyPerformance) =>
+    const matches = (row: { student_id: string; record_date: string }) =>
       row.student_id === params.studentId &&
       (!params.startDate || row.record_date >= params.startDate) &&
       (!params.endDate || row.record_date <= params.endDate);
@@ -272,7 +272,7 @@ export const performanceService = {
       getAllPendingPerformance(params.userId),
       getCachedRows<StudentDailyPerformance>('cached_performance', params.userId),
     ]);
-    const matches = (row: StudentDailyPerformance) =>
+    const matches = (row: { class_id: string; student_id: string; record_date: string }) =>
       (!params.classId || row.class_id === params.classId) &&
       (!params.studentId || row.student_id === params.studentId) &&
       row.record_date >= params.startDate && row.record_date <= params.endDate;
