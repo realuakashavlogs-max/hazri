@@ -52,6 +52,8 @@ export function useStudents(classId?: string) {
   return {
     students: query.data || [],
     isLoading: query.isLoading,
+    isError: query.isError,
+    error: query.error,
     createStudent: createStudentMutation.mutateAsync,
     bulkCreateStudents: bulkCreateMutation.mutateAsync,
     updateStudent: updateStudentMutation.mutateAsync,
