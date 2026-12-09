@@ -345,12 +345,14 @@ export const performanceService = {
 
       if (error) throw error;
 
+      const savedRecord = hydrateRecord((data as unknown) as StudentDailyPerformance);
+      await saveCachedRows('cached_performance', input.user_id, [savedRecord]);
       await clearSyncedPerformance([pendingRow.id]);
       await syncAttendancePromise;
 
       return {
         queuedOffline: false,
-        record: hydrateRecord((data as unknown) as StudentDailyPerformance),
+        record: savedRecord,
       };
     } catch (err: any) {
       const isNetworkErr =
