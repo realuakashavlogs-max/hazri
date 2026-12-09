@@ -141,7 +141,17 @@ export async function deleteCachedRow(
   id: string
 ): Promise<void> {
   const db = await getDB();
+  const existing = await db.get(storeName, id) as CacheRow | undefined;
   await db.delete(storeName, id);
+  if (existing?.user_id) {
+    const remaining = (await db.getAll(storeName) as unknown as CacheRow[])
+      .filter((row) => row.user_id === existing.user_id);
+    await db.put('cache_meta', {
+      id: `${META_PREFIX}${storeName}:${existing.user_id}`,
+      user_id: existing.user_id,
+      snapshot_count: remaining.length,
+    });
+  }
 }
 
 export async function recordSuccessfulSync(userId: string): Promise<void> {
