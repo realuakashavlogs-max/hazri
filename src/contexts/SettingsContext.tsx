@@ -58,27 +58,39 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const flushAndRefresh = useCallback(async () => {
     if (user && typeof navigator !== 'undefined' && navigator.onLine) {
-      const [syncedAtt, syncedPerf] = await Promise.all([
+      const results = await Promise.allSettled([
         attendanceService.flushOfflineQueue(user.id),
         performanceService.flushOfflineQueue(user.id),
       ]);
+      const syncedAtt = results[0].status === 'fulfilled' ? results[0].value : 0;
+      const syncedPerf = results[1].status === 'fulfilled' ? results[1].value : 0;
       if (syncedAtt > 0 || syncedPerf > 0) {
         queryClient.invalidateQueries({ queryKey: ['attendance'] });
         queryClient.invalidateQueries({ queryKey: ['attendance_range'] });
         queryClient.invalidateQueries({ queryKey: ['user_attendance_date'] });
         queryClient.invalidateQueries({ queryKey: ['performance'] });
       }
+      results.forEach((result) => {
+        if (result.status === 'rejected') console.error('[Hazri sync] Retryable sync failure:', result.reason);
+      });
     }
-    const count = await getTotalPendingSyncCount(user?.id);
-    setPendingOfflineCount(count);
+    try {
+      const count = await getTotalPendingSyncCount(user?.id);
+      setPendingOfflineCount(count);
+    } catch (error) {
+      console.error('[Hazri offline] Could not refresh pending operation count:', error);
+    }
   }, [user, queryClient]);
 
   useEffect(() => {
     flushAndRefresh();
-    const interval = setInterval(async () => {
-      const count = await getTotalPendingSyncCount(user?.id);
-      setPendingOfflineCount(count);
-    }, 3000);
+    // Retry queued operations while a connection is available; failures remain in IndexedDB.
+    const interval = setInterval(() => {
+      if (typeof navigator !== 'undefined' && navigator.onLine) void flushAndRefresh();
+      else void getTotalPendingSyncCount(user?.id).then(setPendingOfflineCount).catch((error) => {
+        console.error('[Hazri offline] Pending queue read failed:', error);
+      });
+    }, 15000);
     const handleOnline = () => { flushAndRefresh(); };
     window.addEventListener('online', handleOnline);
     return () => {
