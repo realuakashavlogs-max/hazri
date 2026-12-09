@@ -1,22 +1,38 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
-import type { PendingAttendanceWrite, PendingPerformanceWrite } from '../types/database';
+import type {
+  PendingAttendanceWrite,
+  PendingPerformanceWrite,
+  ClassItem,
+  Student,
+  AttendanceRecord,
+  StudentDailyPerformance,
+} from '../types/database';
+
+type CacheStoreName = 'cached_classes' | 'cached_students' | 'cached_attendance' | 'cached_performance';
+type CacheRow = { id: string; user_id: string };
+
+interface CacheMeta {
+  id: string;
+  user_id: string;
+  snapshot_count?: number;
+  last_successful_sync?: string;
+}
 
 interface HazriDB extends DBSchema {
-  pending_attendance: {
-    key: string;
-    value: PendingAttendanceWrite;
-  };
-  pending_performance: {
-    key: string;
-    value: PendingPerformanceWrite;
-  };
+  pending_attendance: { key: string; value: PendingAttendanceWrite };
+  pending_performance: { key: string; value: PendingPerformanceWrite };
+  cached_classes: { key: string; value: ClassItem };
+  cached_students: { key: string; value: Student };
+  cached_attendance: { key: string; value: AttendanceRecord };
+  cached_performance: { key: string; value: StudentDailyPerformance };
+  cache_meta: { key: string; value: CacheMeta };
 }
 
 let dbPromise: Promise<IDBPDatabase<HazriDB>> | null = null;
 
 function getDB(): Promise<IDBPDatabase<HazriDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<HazriDB>('hazri_offline_db', 2, {
+    dbPromise = openDB<HazriDB>('hazri_offline_db', 3, {
       upgrade(db) {
         if (!db.objectStoreNames.contains('pending_attendance')) {
           db.createObjectStore('pending_attendance', { keyPath: 'id' });
@@ -24,38 +40,194 @@ function getDB(): Promise<IDBPDatabase<HazriDB>> {
         if (!db.objectStoreNames.contains('pending_performance')) {
           db.createObjectStore('pending_performance', { keyPath: 'id' });
         }
+        if (!db.objectStoreNames.contains('cached_classes')) {
+          db.createObjectStore('cached_classes', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('cached_students')) {
+          db.createObjectStore('cached_students', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('cached_attendance')) {
+          db.createObjectStore('cached_attendance', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('cached_performance')) {
+          db.createObjectStore('cached_performance', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('cache_meta')) {
+          db.createObjectStore('cache_meta', { keyPath: 'id' });
+        }
       },
+      blocked() {
+        console.warn('[Hazri offline] IndexedDB upgrade is blocked by another open tab.');
+      },
+      blocking() {
+        dbPromise = null;
+      },
+    });
+    dbPromise.catch((error) => {
+      console.error('[Hazri offline] IndexedDB initialization failed:', error);
+      dbPromise = null;
     });
   }
   return dbPromise;
 }
 
-export async function enqueueAttendance(records: PendingAttendanceWrite[]): Promise<void> {
+export class OfflineCacheMissError extends Error {
+  readonly code = 'OFFLINE_CACHE_MISS';
+  constructor(entity: string) {
+    super(`${entity} has not been downloaded on this device yet. Connect to the internet once to cache it.`);
+    this.name = 'OfflineCacheMissError';
+  }
+}
+
+const META_PREFIX = 'snapshot:';
+
+export async function saveCachedRows<T extends CacheRow>(
+  storeName: CacheStoreName,
+  userId: string,
+  rows: T[]
+): Promise<void> {
   const db = await getDB();
-  const tx = db.transaction('pending_attendance', 'readwrite');
-  for (const record of records) {
-    await tx.store.put(record);
+  const tx = db.transaction([storeName, 'cache_meta'], 'readwrite');
+  const store = tx.objectStore(storeName);
+  const metaStore = tx.objectStore('cache_meta');
+  const cached = (await store.getAll()) as CacheRow[];
+  const existingForUser = cached.filter((row) => row.user_id === userId);
+
+  // A successful empty response must never erase a previously downloaded snapshot.
+  if (rows.length > 0) {
+    for (const row of rows) await store.put(row as never);
+    const after = (await store.getAll()) as CacheRow[];
+    const count = after.filter((row) => row.user_id === userId).length;
+    await metaStore.put({
+      id: `${META_PREFIX}${storeName}:${userId}`,
+      user_id: userId,
+      snapshot_count: count,
+    });
+  } else if (existingForUser.length === 0) {
+    await metaStore.put({
+      id: `${META_PREFIX}${storeName}:${userId}`,
+      user_id: userId,
+      snapshot_count: 0,
+    });
   }
   await tx.done;
 }
 
-export async function getPendingAttendanceCount(userId?: string): Promise<number> {
+export async function getCachedRows<T>(
+  storeName: CacheStoreName,
+  userId: string
+): Promise<T[]> {
+  const db = await getDB();
+  const all = await db.getAll(storeName);
+  return (all as unknown as CacheRow[]).filter((row) => row.user_id === userId) as T[];
+}
+
+export async function getCachedSnapshotCount(
+  storeName: CacheStoreName,
+  userId: string
+): Promise<number | undefined> {
+  const db = await getDB();
+  const meta = await db.get('cache_meta', `${META_PREFIX}${storeName}:${userId}`);
+  return meta?.snapshot_count;
+}
+
+export async function deleteCachedRow(
+  storeName: CacheStoreName,
+  id: string
+): Promise<void> {
+  const db = await getDB();
+  await db.delete(storeName, id);
+}
+
+export async function recordSuccessfulSync(userId: string): Promise<void> {
+  const db = await getDB();
+  await db.put('cache_meta', {
+    id: `last-sync:${userId}`,
+    user_id: userId,
+    last_successful_sync: new Date().toISOString(),
+  });
+}
+
+export async function getOfflineDiagnostics(userId?: string): Promise<{
+  database: 'ready' | 'error';
+  cachedStudents: number;
+  cachedClasses: number;
+  cachedAttendance: number;
+  cachedPerformance: number;
+  pendingAttendance: number;
+  pendingPerformance: number;
+  lastSuccessfulSync: string | null;
+}> {
   try {
-    const all = await getAllPendingAttendance(userId);
-    return all.length;
-  } catch {
-    return 0;
+    const db = await getDB();
+    if (!userId) {
+      return {
+        database: 'ready',
+        cachedStudents: 0,
+        cachedClasses: 0,
+        cachedAttendance: 0,
+        cachedPerformance: 0,
+        pendingAttendance: 0,
+        pendingPerformance: 0,
+        lastSuccessfulSync: null,
+      };
+    }
+    const [students, classes, attendance, performance, pendingAttendance, pendingPerformance, meta] =
+      await Promise.all([
+        getCachedRows<Student>('cached_students', userId),
+        getCachedRows<ClassItem>('cached_classes', userId),
+        getCachedRows<AttendanceRecord>('cached_attendance', userId),
+        getCachedRows<StudentDailyPerformance>('cached_performance', userId),
+        getAllPendingAttendance(userId),
+        getAllPendingPerformance(userId),
+        db.get('cache_meta', `last-sync:${userId}`),
+      ]);
+    return {
+      database: 'ready',
+      cachedStudents: students.length,
+      cachedClasses: classes.length,
+      cachedAttendance: attendance.length,
+      cachedPerformance: performance.length,
+      pendingAttendance: pendingAttendance.length,
+      pendingPerformance: pendingPerformance.length,
+      lastSuccessfulSync: meta?.last_successful_sync || null,
+    };
+  } catch (error) {
+    console.error('[Hazri offline] Diagnostics failed:', error);
+    return {
+      database: 'error',
+      cachedStudents: 0,
+      cachedClasses: 0,
+      cachedAttendance: 0,
+      cachedPerformance: 0,
+      pendingAttendance: 0,
+      pendingPerformance: 0,
+      lastSuccessfulSync: null,
+    };
   }
 }
 
+export async function enqueueAttendance(records: PendingAttendanceWrite[]): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction('pending_attendance', 'readwrite');
+  for (const record of records) await tx.store.put(record);
+  await tx.done;
+}
+
+export async function getPendingAttendanceCount(userId?: string): Promise<number> {
+  const all = await getAllPendingAttendance(userId);
+  return all.length;
+}
+
 export async function getAllPendingAttendance(userId?: string): Promise<PendingAttendanceWrite[]> {
+  if (!userId) return [];
   try {
-    if (!userId) return [];
     const db = await getDB();
     const all = await db.getAll('pending_attendance');
     return all.filter((item) => item.user_id === userId);
-  } catch {
-    return [];
+  } catch (error) {
+    console.error('[Hazri offline] Could not read pending attendance:', error);
+    throw error;
   }
 }
 
@@ -63,29 +235,26 @@ export async function clearSyncedAttendance(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const db = await getDB();
   const tx = db.transaction('pending_attendance', 'readwrite');
-  for (const id of ids) {
-    await tx.store.delete(id);
-  }
+  for (const id of ids) await tx.store.delete(id);
   await tx.done;
 }
 
 export async function enqueuePerformance(records: PendingPerformanceWrite[]): Promise<void> {
   const db = await getDB();
   const tx = db.transaction('pending_performance', 'readwrite');
-  for (const record of records) {
-    await tx.store.put(record);
-  }
+  for (const record of records) await tx.store.put(record);
   await tx.done;
 }
 
 export async function getAllPendingPerformance(userId?: string): Promise<PendingPerformanceWrite[]> {
+  if (!userId) return [];
   try {
-    if (!userId) return [];
     const db = await getDB();
     const all = await db.getAll('pending_performance');
     return all.filter((item) => item.user_id === userId);
-  } catch {
-    return [];
+  } catch (error) {
+    console.error('[Hazri offline] Could not read pending performance:', error);
+    throw error;
   }
 }
 
@@ -93,9 +262,7 @@ export async function clearSyncedPerformance(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const db = await getDB();
   const tx = db.transaction('pending_performance', 'readwrite');
-  for (const id of ids) {
-    await tx.store.delete(id);
-  }
+  for (const id of ids) await tx.store.delete(id);
   await tx.done;
 }
 
@@ -109,26 +276,29 @@ export async function getTotalPendingSyncCount(userId?: string): Promise<number>
 }
 
 export async function clearOfflineDataForUser(userId?: string): Promise<void> {
-  try {
-    const db = await getDB();
-    if (!userId) {
-      const tx = db.transaction(['pending_attendance', 'pending_performance'], 'readwrite');
-      await tx.objectStore('pending_attendance').clear();
-      await tx.objectStore('pending_performance').clear();
-      await tx.done;
-      return;
+  const db = await getDB();
+  const stores = [
+    'pending_attendance',
+    'pending_performance',
+    'cached_classes',
+    'cached_students',
+    'cached_attendance',
+    'cached_performance',
+    'cache_meta',
+  ] as const;
+  if (!userId) {
+    const tx = db.transaction([...stores], 'readwrite');
+    for (const name of stores) await tx.objectStore(name).clear();
+    await tx.done;
+    return;
+  }
+
+  for (const name of stores) {
+    const tx = db.transaction(name, 'readwrite');
+    const all = await tx.store.getAll();
+    for (const item of all as Array<{ id: string; user_id?: string }>) {
+      if (item.user_id === userId) await tx.store.delete(item.id);
     }
-
-    const [att, perf] = await Promise.all([
-      db.getAll('pending_attendance'),
-      db.getAll('pending_performance'),
-    ]);
-
-    const attIds = att.filter((item) => item.user_id === userId).map((item) => item.id);
-    const perfIds = perf.filter((item) => item.user_id === userId).map((item) => item.id);
-
-    await Promise.all([clearSyncedAttendance(attIds), clearSyncedPerformance(perfIds)]);
-  } catch {
-    // Ignore IndexedDB cleanup errors on restricted browsers
+    await tx.done;
   }
 }
