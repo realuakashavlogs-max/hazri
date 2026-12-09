@@ -240,16 +240,25 @@ export const attendanceService = {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return mergePendingRecords(cached, pending, params.userId);
     try {
       const statusIds = await getStatusIds(params.userId);
-      const { data, error } = await supabase
-        .from('attendance_records')
-        .select('id, user_id, student_id, class_id, attendance_date, status_id, note, created_at, updated_at')
-        .eq('user_id', params.userId)
-        .eq('class_id', params.classId)
-        .gte('attendance_date', params.startDate)
-        .lte('attendance_date', params.endDate)
-        .order('attendance_date', { ascending: false });
-      if (error) throw error;
-      const fresh = mapRemoteRecords((data || []) as AttendanceDbRow[], statusIds);
+      const remoteRows: AttendanceDbRow[] = [];
+      let pageFrom = 0;
+      while (true) {
+        const { data, error } = await supabase
+          .from('attendance_records')
+          .select('id, user_id, student_id, class_id, attendance_date, status_id, note, created_at, updated_at')
+          .eq('user_id', params.userId)
+          .eq('class_id', params.classId)
+          .gte('attendance_date', params.startDate)
+          .lte('attendance_date', params.endDate)
+          .order('attendance_date', { ascending: false })
+          .range(pageFrom, pageFrom + 999);
+        if (error) throw error;
+        const page = (data || []) as AttendanceDbRow[];
+        remoteRows.push(...page);
+        if (page.length < 1000) break;
+        pageFrom += 1000;
+      }
+      const fresh = mapRemoteRecords(remoteRows, statusIds);
       await saveCachedRows('cached_attendance', params.userId, fresh);
       return mergePendingRecords(fresh.length > 0 || cached.length === 0 ? fresh : cached, pending, params.userId);
     } catch (error) {
