@@ -8,6 +8,9 @@ import {
   clearSyncedPerformance,
   enqueuePerformance,
   getAllPendingPerformance,
+  getCachedRows,
+  saveCachedRows,
+  recordSuccessfulSync,
 } from '../lib/offlineQueue';
 import { attendanceService } from './attendanceService';
 
@@ -144,29 +147,42 @@ export const performanceService = {
     recordDate: string;
   }): Promise<StudentDailyPerformance | null> {
     ensureConfigured();
-    const pendingAll = await getAllPendingPerformance(params.userId);
+    const [pendingAll, cachedAll] = await Promise.all([
+      getAllPendingPerformance(params.userId),
+      getCachedRows<StudentDailyPerformance>('cached_performance', params.userId),
+    ]);
     const pendingMatch = pendingAll.find(
       (p) => p.student_id === params.studentId && p.record_date === params.recordDate
     );
+    const cachedMatch = cachedAll.find(
+      (r) => r.student_id === params.studentId && r.record_date === params.recordDate
+    );
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return pendingMatch ? mergePendingPerformance([], [pendingMatch])[0] || null : null;
+      return mergePendingPerformance(cachedMatch ? [cachedMatch] : [], pendingMatch ? [pendingMatch] : [])[0] || null;
     }
 
-    const { data, error } = await supabase
-      .from('student_daily_performance')
-      .select(PERFORMANCE_COLUMNS)
-      .eq('user_id', params.userId)
-      .eq('student_id', params.studentId)
-      .eq('record_date', params.recordDate)
-      .maybeSingle();
-
-    if (error) throw error;
-    const remoteRow = (data as unknown) as StudentDailyPerformance | null;
-    if (pendingMatch) {
-      return mergePendingPerformance(remoteRow ? [remoteRow] : [], [pendingMatch])[0] || null;
+    try {
+      const { data, error } = await supabase
+        .from('student_daily_performance')
+        .select(PERFORMANCE_COLUMNS)
+        .eq('user_id', params.userId)
+        .eq('student_id', params.studentId)
+        .eq('record_date', params.recordDate)
+        .maybeSingle();
+      if (error) throw error;
+      const remoteRow = (data as unknown) as StudentDailyPerformance | null;
+      if (remoteRow) await saveCachedRows('cached_performance', params.userId, [hydrateRecord(remoteRow)]);
+      const base = remoteRow ? [remoteRow] : cachedMatch ? [cachedMatch] : [];
+      return mergePendingPerformance(base, pendingMatch ? [pendingMatch] : [])[0] || null;
+    } catch (error) {
+      const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
+        error instanceof TypeError || /fetch|network|offline|timeout|abort|signal is aborted/i.test(String((error as Error)?.message || error));
+      if (networkFailure) {
+        return mergePendingPerformance(cachedMatch ? [cachedMatch] : [], pendingMatch ? [pendingMatch] : [])[0] || null;
+      }
+      throw error;
     }
-    return remoteRow ? hydrateRecord(remoteRow) : null;
   },
 
   async getPerformanceForStudent(params: {
@@ -176,40 +192,47 @@ export const performanceService = {
     endDate?: string;
   }): Promise<StudentDailyPerformance[]> {
     ensureConfigured();
-    const pendingAll = await getAllPendingPerformance(params.userId);
-    const pendingMatching = pendingAll.filter((p) => {
-      if (p.student_id !== params.studentId) return false;
-      if (params.startDate && p.record_date < params.startDate) return false;
-      if (params.endDate && p.record_date > params.endDate) return false;
-      return true;
-    });
-
+    const [pendingAll, cachedAll] = await Promise.all([
+      getAllPendingPerformance(params.userId),
+      getCachedRows<StudentDailyPerformance>('cached_performance', params.userId),
+    ]);
+    const matches = (row: { student_id: string; record_date: string }) =>
+      row.student_id === params.studentId &&
+      (!params.startDate || row.record_date >= params.startDate) &&
+      (!params.endDate || row.record_date <= params.endDate);
+    const pendingMatching = pendingAll.filter(matches);
+    const cachedMatching = cachedAll.filter(matches);
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return mergePendingPerformance([], pendingMatching);
+      return mergePendingPerformance(cachedMatching, pendingMatching);
     }
 
     try {
-      let query = supabase
-        .from('student_daily_performance')
-        .select(PERFORMANCE_COLUMNS)
-        .eq('user_id', params.userId)
-        .eq('student_id', params.studentId)
-        .order('record_date', { ascending: false });
-
-      if (params.startDate) query = query.gte('record_date', params.startDate);
-      if (params.endDate) query = query.lte('record_date', params.endDate);
-
-      const { data, error } = await query;
-      if (error) throw error;
-      return mergePendingPerformance(
-        ((data as unknown) as StudentDailyPerformance[]) || [],
-        pendingMatching
-      );
-    } catch (err) {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        return mergePendingPerformance([], pendingMatching);
+      const fresh: StudentDailyPerformance[] = [];
+      let pageFrom = 0;
+      while (true) {
+        let query = supabase
+          .from('student_daily_performance')
+          .select(PERFORMANCE_COLUMNS)
+          .eq('user_id', params.userId)
+          .eq('student_id', params.studentId)
+          .order('record_date', { ascending: false })
+          .range(pageFrom, pageFrom + 999);
+        if (params.startDate) query = query.gte('record_date', params.startDate);
+        if (params.endDate) query = query.lte('record_date', params.endDate);
+        const { data, error } = await query;
+        if (error) throw error;
+        const page = ((data as unknown) as StudentDailyPerformance[]) || [];
+        fresh.push(...page);
+        if (page.length < 1000) break;
+        pageFrom += 1000;
       }
-      throw err;
+      await saveCachedRows('cached_performance', params.userId, fresh.map(hydrateRecord));
+      return mergePendingPerformance(fresh.length > 0 || cachedMatching.length === 0 ? fresh : cachedMatching, pendingMatching);
+    } catch (error) {
+      const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
+        error instanceof TypeError || /fetch|network|offline|timeout|abort|signal is aborted/i.test(String((error as Error)?.message || error));
+      if (networkFailure) return mergePendingPerformance(cachedMatching, pendingMatching);
+      throw error;
     }
   },
 
@@ -218,30 +241,30 @@ export const performanceService = {
     recordDate: string
   ): Promise<StudentDailyPerformance[]> {
     ensureConfigured();
-    const pendingAll = await getAllPendingPerformance(userId);
+    const [pendingAll, cachedAll] = await Promise.all([
+      getAllPendingPerformance(userId),
+      getCachedRows<StudentDailyPerformance>('cached_performance', userId),
+    ]);
     const pendingMatching = pendingAll.filter((p) => p.record_date === recordDate);
-
+    const cachedMatching = cachedAll.filter((r) => r.record_date === recordDate);
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return mergePendingPerformance([], pendingMatching);
+      return mergePendingPerformance(cachedMatching, pendingMatching);
     }
-
     try {
       const { data, error } = await supabase
         .from('student_daily_performance')
         .select(PERFORMANCE_COLUMNS)
         .eq('user_id', userId)
         .eq('record_date', recordDate);
-
       if (error) throw error;
-      return mergePendingPerformance(
-        ((data as unknown) as StudentDailyPerformance[]) || [],
-        pendingMatching
-      );
-    } catch (err) {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        return mergePendingPerformance([], pendingMatching);
-      }
-      throw err;
+      const fresh = ((data as unknown) as StudentDailyPerformance[]) || [];
+      await saveCachedRows('cached_performance', userId, fresh.map(hydrateRecord));
+      return mergePendingPerformance(fresh.length > 0 || cachedMatching.length === 0 ? fresh : cachedMatching, pendingMatching);
+    } catch (error) {
+      const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
+        error instanceof TypeError || /fetch|network|offline|timeout|abort|signal is aborted/i.test(String((error as Error)?.message || error));
+      if (networkFailure) return mergePendingPerformance(cachedMatching, pendingMatching);
+      throw error;
     }
   },
 
@@ -253,41 +276,47 @@ export const performanceService = {
     endDate: string;
   }): Promise<StudentDailyPerformance[]> {
     ensureConfigured();
-    const pendingAll = await getAllPendingPerformance(params.userId);
-    const pendingMatching = pendingAll.filter((p) => {
-      if (params.classId && p.class_id !== params.classId) return false;
-      if (params.studentId && p.student_id !== params.studentId) return false;
-      if (p.record_date < params.startDate || p.record_date > params.endDate) return false;
-      return true;
-    });
-
+    const [pendingAll, cachedAll] = await Promise.all([
+      getAllPendingPerformance(params.userId),
+      getCachedRows<StudentDailyPerformance>('cached_performance', params.userId),
+    ]);
+    const matches = (row: { class_id: string; student_id: string; record_date: string }) =>
+      (!params.classId || row.class_id === params.classId) &&
+      (!params.studentId || row.student_id === params.studentId) &&
+      row.record_date >= params.startDate && row.record_date <= params.endDate;
+    const pendingMatching = pendingAll.filter(matches);
+    const cachedMatching = cachedAll.filter(matches);
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return mergePendingPerformance([], pendingMatching);
+      return mergePendingPerformance(cachedMatching, pendingMatching);
     }
-
     try {
-      let query = supabase
-        .from('student_daily_performance')
-        .select(PERFORMANCE_COLUMNS)
-        .eq('user_id', params.userId)
-        .gte('record_date', params.startDate)
-        .lte('record_date', params.endDate)
-        .order('record_date', { ascending: false });
-
-      if (params.classId) query = query.eq('class_id', params.classId);
-      if (params.studentId) query = query.eq('student_id', params.studentId);
-
-      const { data, error } = await query;
-      if (error) throw error;
-      return mergePendingPerformance(
-        ((data as unknown) as StudentDailyPerformance[]) || [],
-        pendingMatching
-      );
-    } catch (err) {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        return mergePendingPerformance([], pendingMatching);
+      const fresh: StudentDailyPerformance[] = [];
+      let pageFrom = 0;
+      while (true) {
+        let query = supabase
+          .from('student_daily_performance')
+          .select(PERFORMANCE_COLUMNS)
+          .eq('user_id', params.userId)
+          .gte('record_date', params.startDate)
+          .lte('record_date', params.endDate)
+          .order('record_date', { ascending: false })
+          .range(pageFrom, pageFrom + 999);
+        if (params.classId) query = query.eq('class_id', params.classId);
+        if (params.studentId) query = query.eq('student_id', params.studentId);
+        const { data, error } = await query;
+        if (error) throw error;
+        const page = ((data as unknown) as StudentDailyPerformance[]) || [];
+        fresh.push(...page);
+        if (page.length < 1000) break;
+        pageFrom += 1000;
       }
-      throw err;
+      await saveCachedRows('cached_performance', params.userId, fresh.map(hydrateRecord));
+      return mergePendingPerformance(fresh.length > 0 || cachedMatching.length === 0 ? fresh : cachedMatching, pendingMatching);
+    } catch (error) {
+      const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
+        error instanceof TypeError || /fetch|network|offline|timeout|abort|signal is aborted/i.test(String((error as Error)?.message || error));
+      if (networkFailure) return mergePendingPerformance(cachedMatching, pendingMatching);
+      throw error;
     }
   },
 
@@ -332,18 +361,20 @@ export const performanceService = {
 
       if (error) throw error;
 
+      const savedRecord = hydrateRecord((data as unknown) as StudentDailyPerformance);
+      await saveCachedRows('cached_performance', input.user_id, [savedRecord]);
       await clearSyncedPerformance([pendingRow.id]);
       await syncAttendancePromise;
 
       return {
         queuedOffline: false,
-        record: hydrateRecord((data as unknown) as StudentDailyPerformance),
+        record: savedRecord,
       };
     } catch (err: any) {
       const isNetworkErr =
         (typeof navigator !== 'undefined' && !navigator.onLine) ||
         err instanceof TypeError ||
-        /fetch|network|offline/i.test(err?.message || '');
+        /fetch|network|offline|abort|signal is aborted/i.test(err?.message || '');
 
       if (isNetworkErr) {
         await enqueuePerformance([pendingRow]);
@@ -390,7 +421,9 @@ export const performanceService = {
         });
 
       if (!error) {
+        await saveCachedRows('cached_performance', userId, mergePendingPerformance([], pending));
         await clearSyncedPerformance(pending.map((p) => p.id));
+        await recordSuccessfulSync(userId);
         return pending.length;
       }
     } catch (e) {

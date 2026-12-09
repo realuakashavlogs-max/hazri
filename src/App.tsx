@@ -13,7 +13,13 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5, // 5 minutes
-      retry: 1,
+      retry: (failureCount, error) => {
+        const message = error instanceof Error ? error.message : String(error || '');
+        const connectionFailure =
+          (typeof navigator !== 'undefined' && !navigator.onLine) ||
+          /fetch|network|offline|timeout|abort|signal is aborted/i.test(message);
+        return !connectionFailure && failureCount < 1;
+      },
     },
   },
 });

@@ -8,7 +8,17 @@ import {
   enqueueAttendance,
   getAllPendingAttendance,
   clearSyncedAttendance,
+  getCachedRows,
+  saveCachedRows,
+  recordSuccessfulSync,
 } from '../lib/offlineQueue';
+
+
+function isNetworkFailure(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error || '');
+  return (typeof navigator !== 'undefined' && !navigator.onLine) ||
+    error instanceof TypeError || /fetch|network|offline|timeout|failed to fetch|abort|signal is aborted/i.test(message);
+}
 
 function ensureConfigured() {
   if (!isSupabaseConfigured || !supabase) {
@@ -126,32 +136,31 @@ export const attendanceService = {
     date: string;
   }): Promise<AttendanceRecord[]> {
     ensureConfigured();
-    const pendingAll = await getAllPendingAttendance(params.userId);
-    const pendingMatching = pendingAll.filter(
-      (p) =>
-        p.user_id === params.userId &&
-        p.class_id === params.classId &&
-        p.attendance_date === params.date
-    );
-
+    const [pendingAll, cachedAll] = await Promise.all([
+      getAllPendingAttendance(params.userId),
+      getCachedRows<AttendanceRecord>('cached_attendance', params.userId),
+    ]);
+    const pending = pendingAll.filter((p) => p.class_id === params.classId && p.attendance_date === params.date);
+    const cached = cachedAll.filter((r) => r.class_id === params.classId && r.attendance_date === params.date);
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return mergePendingRecords([], pendingMatching, params.userId);
+      return mergePendingRecords(cached, pending, params.userId);
     }
-
-    const statusIds = await getStatusIds(params.userId);
-    const { data, error } = await supabase
-      .from('attendance_records')
-      .select('id, user_id, student_id, class_id, attendance_date, status_id, note, created_at, updated_at')
-      .eq('user_id', params.userId)
-      .eq('class_id', params.classId)
-      .eq('attendance_date', params.date);
-
-    if (error) throw error;
-    return mergePendingRecords(
-      mapRemoteRecords((data || []) as AttendanceDbRow[], statusIds),
-      pendingMatching,
-      params.userId
-    );
+    try {
+      const statusIds = await getStatusIds(params.userId);
+      const { data, error } = await supabase
+        .from('attendance_records')
+        .select('id, user_id, student_id, class_id, attendance_date, status_id, note, created_at, updated_at')
+        .eq('user_id', params.userId)
+        .eq('class_id', params.classId)
+        .eq('attendance_date', params.date);
+      if (error) throw error;
+      const fresh = mapRemoteRecords((data || []) as AttendanceDbRow[], statusIds);
+      await saveCachedRows('cached_attendance', params.userId, fresh);
+      return mergePendingRecords(fresh.length > 0 || cached.length === 0 ? fresh : cached, pending, params.userId);
+    } catch (error) {
+      if (isNetworkFailure(error)) return mergePendingRecords(cached, pending, params.userId);
+      throw error;
+    }
   },
 
   async getAttendanceForStudentDate(params: {
@@ -160,63 +169,58 @@ export const attendanceService = {
     date: string;
   }): Promise<AttendanceRecord | null> {
     ensureConfigured();
-    const pendingAll = await getAllPendingAttendance(params.userId);
-    const pendingMatching = pendingAll.find(
-      (p) =>
-        p.user_id === params.userId &&
-        p.student_id === params.studentId &&
-        p.attendance_date === params.date
-    );
-
+    const [pendingAll, cachedAll] = await Promise.all([
+      getAllPendingAttendance(params.userId),
+      getCachedRows<AttendanceRecord>('cached_attendance', params.userId),
+    ]);
+    const pending = pendingAll.filter((p) => p.student_id === params.studentId && p.attendance_date === params.date);
+    const cached = cachedAll.filter((r) => r.student_id === params.studentId && r.attendance_date === params.date);
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      if (!pendingMatching) return null;
-      return mergePendingRecords([], [pendingMatching], params.userId)[0] || null;
+      return mergePendingRecords(cached, pending, params.userId)[0] || null;
     }
-
-    const statusIds = await getStatusIds(params.userId);
-    const { data, error } = await supabase
-      .from('attendance_records')
-      .select('id, user_id, student_id, class_id, attendance_date, status_id, note, created_at, updated_at')
-      .eq('user_id', params.userId)
-      .eq('student_id', params.studentId)
-      .eq('attendance_date', params.date)
-      .maybeSingle();
-
-    if (error) throw error;
-    const remoteRecords = data
-      ? mapRemoteRecords([data as AttendanceDbRow], statusIds)
-      : [];
-    return mergePendingRecords(
-      remoteRecords,
-      pendingMatching ? [pendingMatching] : [],
-      params.userId
-    )[0] || null;
+    try {
+      const statusIds = await getStatusIds(params.userId);
+      const { data, error } = await supabase
+        .from('attendance_records')
+        .select('id, user_id, student_id, class_id, attendance_date, status_id, note, created_at, updated_at')
+        .eq('user_id', params.userId)
+        .eq('student_id', params.studentId)
+        .eq('attendance_date', params.date)
+        .maybeSingle();
+      if (error) throw error;
+      const fresh = data ? mapRemoteRecords([data as AttendanceDbRow], statusIds) : [];
+      await saveCachedRows('cached_attendance', params.userId, fresh);
+      return mergePendingRecords(fresh.length > 0 || cached.length === 0 ? fresh : cached, pending, params.userId)[0] || null;
+    } catch (error) {
+      if (isNetworkFailure(error)) return mergePendingRecords(cached, pending, params.userId)[0] || null;
+      throw error;
+    }
   },
 
   async getAttendanceForUserDate(userId: string, date: string): Promise<AttendanceRecord[]> {
     ensureConfigured();
-    const pendingAll = await getAllPendingAttendance(userId);
-    const pendingMatching = pendingAll.filter(
-      (p) => p.user_id === userId && p.attendance_date === date
-    );
-
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return mergePendingRecords([], pendingMatching, userId);
+    const [pendingAll, cachedAll] = await Promise.all([
+      getAllPendingAttendance(userId),
+      getCachedRows<AttendanceRecord>('cached_attendance', userId),
+    ]);
+    const pending = pendingAll.filter((p) => p.attendance_date === date);
+    const cached = cachedAll.filter((r) => r.attendance_date === date);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return mergePendingRecords(cached, pending, userId);
+    try {
+      const statusIds = await getStatusIds(userId);
+      const { data, error } = await supabase
+        .from('attendance_records')
+        .select('id, user_id, student_id, class_id, attendance_date, status_id, note, created_at, updated_at')
+        .eq('user_id', userId)
+        .eq('attendance_date', date);
+      if (error) throw error;
+      const fresh = mapRemoteRecords((data || []) as AttendanceDbRow[], statusIds);
+      await saveCachedRows('cached_attendance', userId, fresh);
+      return mergePendingRecords(fresh.length > 0 || cached.length === 0 ? fresh : cached, pending, userId);
+    } catch (error) {
+      if (isNetworkFailure(error)) return mergePendingRecords(cached, pending, userId);
+      throw error;
     }
-
-    const statusIds = await getStatusIds(userId);
-    const { data, error } = await supabase
-      .from('attendance_records')
-      .select('id, user_id, student_id, class_id, attendance_date, status_id, note, created_at, updated_at')
-      .eq('user_id', userId)
-      .eq('attendance_date', date);
-
-    if (error) throw error;
-    return mergePendingRecords(
-      mapRemoteRecords((data || []) as AttendanceDbRow[], statusIds),
-      pendingMatching,
-      userId
-    );
   },
 
   async getAttendanceForRange(params: {
@@ -226,35 +230,41 @@ export const attendanceService = {
     endDate: string;
   }): Promise<AttendanceRecord[]> {
     ensureConfigured();
-    const pendingAll = await getAllPendingAttendance(params.userId);
-    const pendingMatching = pendingAll.filter(
-      (p) =>
-        p.user_id === params.userId &&
-        p.class_id === params.classId &&
-        p.attendance_date >= params.startDate &&
-        p.attendance_date <= params.endDate
-    );
-
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return mergePendingRecords([], pendingMatching, params.userId);
+    const [pendingAll, cachedAll] = await Promise.all([
+      getAllPendingAttendance(params.userId),
+      getCachedRows<AttendanceRecord>('cached_attendance', params.userId),
+    ]);
+    const inRange = (date: string) => date >= params.startDate && date <= params.endDate;
+    const pending = pendingAll.filter((p) => p.class_id === params.classId && inRange(p.attendance_date));
+    const cached = cachedAll.filter((r) => r.class_id === params.classId && inRange(r.attendance_date));
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return mergePendingRecords(cached, pending, params.userId);
+    try {
+      const statusIds = await getStatusIds(params.userId);
+      const remoteRows: AttendanceDbRow[] = [];
+      let pageFrom = 0;
+      while (true) {
+        const { data, error } = await supabase
+          .from('attendance_records')
+          .select('id, user_id, student_id, class_id, attendance_date, status_id, note, created_at, updated_at')
+          .eq('user_id', params.userId)
+          .eq('class_id', params.classId)
+          .gte('attendance_date', params.startDate)
+          .lte('attendance_date', params.endDate)
+          .order('attendance_date', { ascending: false })
+          .range(pageFrom, pageFrom + 999);
+        if (error) throw error;
+        const page = (data || []) as AttendanceDbRow[];
+        remoteRows.push(...page);
+        if (page.length < 1000) break;
+        pageFrom += 1000;
+      }
+      const fresh = mapRemoteRecords(remoteRows, statusIds);
+      await saveCachedRows('cached_attendance', params.userId, fresh);
+      return mergePendingRecords(fresh.length > 0 || cached.length === 0 ? fresh : cached, pending, params.userId);
+    } catch (error) {
+      if (isNetworkFailure(error)) return mergePendingRecords(cached, pending, params.userId);
+      throw error;
     }
-
-    const statusIds = await getStatusIds(params.userId);
-    const { data, error } = await supabase
-      .from('attendance_records')
-      .select('id, user_id, student_id, class_id, attendance_date, status_id, note, created_at, updated_at')
-      .eq('user_id', params.userId)
-      .eq('class_id', params.classId)
-      .gte('attendance_date', params.startDate)
-      .lte('attendance_date', params.endDate)
-      .order('attendance_date', { ascending: false });
-
-    if (error) throw error;
-    return mergePendingRecords(
-      mapRemoteRecords((data || []) as AttendanceDbRow[], statusIds),
-      pendingMatching,
-      params.userId
-    );
   },
 
   async saveAttendance(
@@ -269,7 +279,6 @@ export const attendanceService = {
     options?: { syncPerformance?: boolean }
   ): Promise<{ queuedOffline: boolean; count: number }> {
     ensureConfigured();
-
     const syncPerformance = options?.syncPerformance ?? true;
     const now = new Date().toISOString();
     const rowsToQueue: PendingAttendanceWrite[] = records.map((r) => ({
@@ -283,42 +292,40 @@ export const attendanceService = {
       updated_at: now,
     }));
 
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    const queueLocally = async () => {
       await enqueueAttendance(rowsToQueue);
       return { queuedOffline: true, count: rowsToQueue.length };
-    }
+    };
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return queueLocally();
 
-    const statusIds = await getStatusIds(userId);
-    const { error } = await supabase
-      .from('attendance_records')
-      .upsert(toSupabaseUpsertRows(rowsToQueue, statusIds), {
-        onConflict: 'student_id,attendance_date',
-      });
+    try {
+      const statusIds = await getStatusIds(userId);
+      const { error } = await supabase
+        .from('attendance_records')
+        .upsert(toSupabaseUpsertRows(rowsToQueue, statusIds), {
+          onConflict: 'student_id,attendance_date',
+        });
+      if (error) throw error;
+      await saveCachedRows('cached_attendance', userId, mergePendingRecords([], rowsToQueue, userId));
+      await clearSyncedAttendance(rowsToQueue.map((r) => r.id));
 
-    if (error) throw error;
-    await clearSyncedAttendance(rowsToQueue.map((r) => r.id));
-
-    if (syncPerformance && records.length > 0) {
-      try {
-        await Promise.all(
-          records.map((r) =>
-            supabase
-              .from('student_daily_performance')
-              .update({
-                attendance_status: r.status,
-                updated_at: now,
-              })
-              .eq('user_id', userId)
-              .eq('student_id', r.studentId)
-              .eq('record_date', r.attendanceDate)
-          )
-        );
-      } catch {
-        // Non-blocking: attendance save succeeds even if daily performance record does not exist.
+      if (syncPerformance && records.length > 0) {
+        await Promise.all(records.map((r) =>
+          supabase.from('student_daily_performance')
+            .update({ attendance_status: r.status, updated_at: now })
+            .eq('user_id', userId)
+            .eq('student_id', r.studentId)
+            .eq('record_date', r.attendanceDate)
+        )).catch((syncError) => {
+          console.warn('[Hazri offline] Attendance saved; optional Sabaq status refresh will retry later.', syncError);
+        });
       }
+      await recordSuccessfulSync(userId);
+      return { queuedOffline: false, count: rowsToQueue.length };
+    } catch (error) {
+      if (isNetworkFailure(error)) return queueLocally();
+      throw error;
     }
-
-    return { queuedOffline: false, count: rowsToQueue.length };
   },
 
   async flushOfflineQueue(userId: string): Promise<number> {
@@ -343,7 +350,9 @@ export const attendanceService = {
         });
 
       if (!error) {
+        await saveCachedRows('cached_attendance', userId, mergePendingRecords([], pending, userId));
         await clearSyncedAttendance(pending.map((p) => p.id));
+        await recordSuccessfulSync(userId);
         return pending.length;
       }
       console.error('Failed to sync offline attendance:', error.message);

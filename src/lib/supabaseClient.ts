@@ -35,8 +35,24 @@ export const isSupabaseConfigured = Boolean(
     !SUPABASE_URL.includes('your-project-id')
 );
 
+const fetchWithTimeout: typeof fetch = async (input, init) => {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+  const upstreamSignal = init?.signal;
+  const abortFromCaller = () => controller.abort();
+  if (upstreamSignal?.aborted) controller.abort();
+  else upstreamSignal?.addEventListener('abort', abortFromCaller, { once: true });
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+    upstreamSignal?.removeEventListener('abort', abortFromCaller);
+  }
+};
+
 export const supabase: SupabaseClient<Database> = isSupabaseConfigured
   ? createClient<Database>(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      global: { fetch: fetchWithTimeout },
       auth: {
         persistSession: true,
         autoRefreshToken: true,

@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import type { PreferredContactChannel, Student } from '../types/database';
+import { getCachedRows, getCachedSnapshotCount, saveCachedRows, replaceCachedRows, deleteCachedRow, OfflineCacheMissError } from '../lib/offlineQueue';
 
 function ensureConfigured() {
   if (!isSupabaseConfigured || !supabase) {
@@ -24,33 +25,50 @@ function isMissingColumnError(err: any): boolean {
 export const studentsService = {
   async getStudents(userId: string, classId?: string): Promise<Student[]> {
     ensureConfigured();
+    const cachedRows = await getCachedRows<Student>('cached_students', userId);
+    const snapshotCount = await getCachedSnapshotCount('cached_students', userId);
+    const filterClass = (rows: Student[]) => classId ? rows.filter((row) => row.class_id === classId) : rows;
+    const cached = filterClass(cachedRows);
 
-    let query = supabase
-      .from('students')
-      .select(EXTENDED_STUDENT_COLUMNS)
-      .eq('user_id', userId)
-      .order('roll_no', { ascending: true })
-      .order('name', { ascending: true });
-
-    if (classId) {
-      query = query.eq('class_id', classId);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      if (cachedRows.length > 0 || snapshotCount === 0) return cached;
+      throw new OfflineCacheMissError('Student list');
     }
 
-    const { data, error } = await query;
-    if (error && isMissingColumnError(error)) {
-      let fallback = supabase
+    try {
+      const { data, error } = await supabase
         .from('students')
-        .select(CORE_STUDENT_COLUMNS)
+        .select(EXTENDED_STUDENT_COLUMNS)
         .eq('user_id', userId)
         .order('roll_no', { ascending: true })
         .order('name', { ascending: true });
-      if (classId) fallback = fallback.eq('class_id', classId);
-      const res = await fallback;
-      if (res.error) throw res.error;
-      return (res.data || []) as Student[];
+
+      if (error && isMissingColumnError(error)) {
+        const fallback = await supabase
+          .from('students')
+          .select(CORE_STUDENT_COLUMNS)
+          .eq('user_id', userId)
+          .order('roll_no', { ascending: true })
+          .order('name', { ascending: true });
+        if (fallback.error) throw fallback.error;
+        const fresh = (fallback.data || []) as Student[];
+        await replaceCachedRows('cached_students', userId, fresh);
+        return filterClass(fresh);
+      }
+      if (error) throw error;
+
+      const fresh = (data || []) as Student[];
+      await replaceCachedRows('cached_students', userId, fresh);
+      return filterClass(fresh);
+    } catch (error) {
+      const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
+        error instanceof TypeError || /fetch|network|offline|timeout|abort|signal is aborted/i.test(String((error as Error)?.message || error));
+      if (networkFailure) {
+        if (cachedRows.length > 0 || snapshotCount === 0) return cached;
+        throw new OfflineCacheMissError('Student list');
+      }
+      throw error;
     }
-    if (error) throw error;
-    return (data || []) as Student[];
   },
 
   async createStudent(params: {
@@ -102,10 +120,12 @@ export const studentsService = {
         .select(CORE_STUDENT_COLUMNS)
         .single();
       if (fallback.error) throw fallback.error;
+      await saveCachedRows('cached_students', (fallback.data as Student).user_id, [fallback.data as Student]);
       return fallback.data as Student;
     }
 
     if (error) throw error;
+    await saveCachedRows('cached_students', (data as Student).user_id, [data as Student]);
     return data as Student;
   },
 
@@ -149,6 +169,7 @@ export const studentsService = {
       .insert(parsed)
       .select(CORE_STUDENT_COLUMNS);
     if (error) throw error;
+    if (data?.length) await saveCachedRows('cached_students', data[0].user_id, data as Student[]);
     return data?.length || 0;
   },
 
@@ -203,10 +224,12 @@ export const studentsService = {
         .select(CORE_STUDENT_COLUMNS)
         .single();
       if (fallback.error) throw fallback.error;
+      await saveCachedRows('cached_students', (fallback.data as Student).user_id, [fallback.data as Student]);
       return fallback.data as Student;
     }
 
     if (error) throw error;
+    await saveCachedRows('cached_students', (data as Student).user_id, [data as Student]);
     return data as Student;
   },
 
@@ -215,5 +238,6 @@ export const studentsService = {
 
     const { error } = await supabase.from('students').delete().eq('id', id);
     if (error) throw error;
+    await deleteCachedRow('cached_students', id);
   },
 };

@@ -12,6 +12,8 @@ import { setAppLanguage } from '../lib/i18n';
 import { getTotalPendingSyncCount } from '../lib/offlineQueue';
 import { attendanceService } from '../services/attendanceService';
 import { performanceService } from '../services/performanceService';
+import { classesService } from '../services/classesService';
+import { studentsService } from '../services/studentsService';
 import { useAuth } from './AuthContext';
 
 interface SettingsContextType {
@@ -56,29 +58,96 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     applyTheme(settings);
   }, [settings, applyTheme]);
 
+  // Download the signed-in user's core records while online so the app has a usable
+  // local snapshot before the connection is lost. This is intentionally separate
+  // from the 15-second write-queue retry loop.
+  const warmOfflineCache = useCallback(async () => {
+    if (!user || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+
+    // Warm each data family independently. A temporary failure in one Supabase
+    // query must not prevent the other datasets from being cached for offline use.
+    const jobs: Array<{ name: string; run: () => Promise<unknown> }> = [
+      { name: 'classes', run: () => classesService.getClasses(user.id) },
+      { name: 'students', run: () => studentsService.getStudents(user.id) },
+      {
+        name: 'attendance',
+        run: async () => {
+          const classes = await classesService.getClasses(user.id);
+          const results = await Promise.allSettled(classes.map((cls) =>
+            attendanceService.getAttendanceForRange({
+              userId: user.id,
+              classId: cls.id,
+              startDate: '2000-01-01',
+              endDate: '2100-01-01',
+            })
+          ));
+          const failed = results.filter((result) => result.status === 'rejected');
+          if (failed.length) {
+            throw new Error(`Attendance cache failed for ${failed.length} class(es).`);
+          }
+          return results;
+        },
+      },
+      {
+        name: 'performance',
+        run: () => performanceService.getPerformanceForRange({
+          userId: user.id,
+          startDate: '2000-01-01',
+          endDate: '2100-01-01',
+        }),
+      },
+    ];
+
+    const results = await Promise.allSettled(jobs.map((job) => job.run()));
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        console.error(`[Hazri offline] Failed to warm ${jobs[index].name} cache:`, result.reason);
+      }
+    });
+  }, [user?.id]);
+
+  useEffect(() => {
+    void warmOfflineCache();
+    const handleOnline = () => { void warmOfflineCache(); };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [warmOfflineCache]);
+
   const flushAndRefresh = useCallback(async () => {
     if (user && typeof navigator !== 'undefined' && navigator.onLine) {
-      const [syncedAtt, syncedPerf] = await Promise.all([
+      const results = await Promise.allSettled([
         attendanceService.flushOfflineQueue(user.id),
         performanceService.flushOfflineQueue(user.id),
       ]);
+      const syncedAtt = results[0].status === 'fulfilled' ? results[0].value : 0;
+      const syncedPerf = results[1].status === 'fulfilled' ? results[1].value : 0;
       if (syncedAtt > 0 || syncedPerf > 0) {
         queryClient.invalidateQueries({ queryKey: ['attendance'] });
         queryClient.invalidateQueries({ queryKey: ['attendance_range'] });
         queryClient.invalidateQueries({ queryKey: ['user_attendance_date'] });
         queryClient.invalidateQueries({ queryKey: ['performance'] });
       }
+      results.forEach((result) => {
+        if (result.status === 'rejected') console.error('[Hazri sync] Retryable sync failure:', result.reason);
+      });
     }
-    const count = await getTotalPendingSyncCount(user?.id);
-    setPendingOfflineCount(count);
+    try {
+      const count = await getTotalPendingSyncCount(user?.id);
+      setPendingOfflineCount(count);
+    } catch (error) {
+      console.error('[Hazri offline] Could not refresh pending operation count:', error);
+    }
   }, [user, queryClient]);
 
   useEffect(() => {
     flushAndRefresh();
-    const interval = setInterval(async () => {
-      const count = await getTotalPendingSyncCount(user?.id);
-      setPendingOfflineCount(count);
-    }, 3000);
+    // Retry queued operations while a connection is available; failures remain in IndexedDB.
+    const interval = setInterval(() => {
+      if (typeof navigator !== 'undefined' && navigator.onLine) void flushAndRefresh();
+      else void getTotalPendingSyncCount(user?.id).then(setPendingOfflineCount).catch((error) => {
+        console.error('[Hazri offline] Pending queue read failed:', error);
+      });
+    }, 15000);
     const handleOnline = () => { flushAndRefresh(); };
     window.addEventListener('online', handleOnline);
     return () => {

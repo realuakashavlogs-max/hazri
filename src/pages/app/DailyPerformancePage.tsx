@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useClasses } from '../../hooks/useClasses';
 import { useStudents } from '../../hooks/useStudents';
-import { useUserPerformanceForDate } from '../../hooks/usePerformance';
+import { useUserPerformanceForDate, usePerformanceRange } from '../../hooks/usePerformance';
 import { DailyPerformanceForm } from '../../components/performance/DailyPerformanceForm';
 import { ParentMessageComposerModal } from '../../components/messaging/ParentMessageComposerModal';
 import { SkeletonCard } from '../../components/ui/Skeleton';
@@ -26,7 +26,7 @@ export const DailyPerformancePage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { classes: allClasses, isLoading: classesLoading } = useClasses();
+  const { classes: allClasses, isLoading: classesLoading, isError: classesError } = useClasses();
   const classes = allClasses.filter((cls) => cls.class_type !== 'alim');
 
   const urlClassId = searchParams.get('classId') || '';
@@ -50,8 +50,10 @@ export const DailyPerformancePage: React.FC = () => {
     }
   }, [classes, selectedClassId, urlClassId]);
 
-  const { students, isLoading: studentsLoading } = useStudents(selectedClassId);
+  const { students, isLoading: studentsLoading, isError: studentsError, error: studentLoadError } = useStudents(selectedClassId);
   const { records: dateRecords } = useUserPerformanceForDate(selectedDate);
+  // Prime IndexedDB with all class Sabaq history while online, not only the currently selected date.
+  usePerformanceRange({ startDate: '2000-01-01', endDate: '2100-01-01' });
 
   useEffect(() => {
     if (urlStudentId && students.some((s) => s.id === urlStudentId)) {
@@ -268,6 +270,14 @@ export const DailyPerformancePage: React.FC = () => {
       {/* Main Performance Form */}
       {classesLoading || studentsLoading ? (
         <SkeletonCard count={3} />
+      ) : (classesError || studentsError) ? (
+        <div role="alert" className="rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-4 text-sm text-amber-900 dark:text-amber-200">
+          <p className="font-bold">Saved data could not be loaded.</p>
+          <p className="mt-1">This device may not have downloaded this class or student list yet. Connect to the internet once, open Classes and Students, then return here. No records have been replaced or deleted.</p>
+          {studentLoadError instanceof Error && (
+            <p className="mt-2 text-xs opacity-80">{studentLoadError.message}</p>
+          )}
+        </div>
       ) : !selectedStudent ? (
         <EmptyState
           variant="students"
