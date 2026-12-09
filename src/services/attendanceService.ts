@@ -161,9 +161,9 @@ export const attendanceService = {
       if (isNetworkFailure(error)) return mergePendingRecords(cached, pending, params.userId);
       throw error;
     }
-  }
+  },
 
-    async getAttendanceForStudentDate(params: {
+  async getAttendanceForStudentDate(params: {
     userId: string;
     studentId: string;
     date: string;
@@ -195,9 +195,9 @@ export const attendanceService = {
       if (isNetworkFailure(error)) return mergePendingRecords(cached, pending, params.userId)[0] || null;
       throw error;
     }
-  }
+  },
 
-    async getAttendanceForUserDate(userId: string, date: string): Promise<AttendanceRecord[]> {
+  async getAttendanceForUserDate(userId: string, date: string): Promise<AttendanceRecord[]> {
     ensureConfigured();
     const [pendingAll, cachedAll] = await Promise.all([
       getAllPendingAttendance(userId),
@@ -221,9 +221,9 @@ export const attendanceService = {
       if (isNetworkFailure(error)) return mergePendingRecords(cached, pending, userId);
       throw error;
     }
-  }
+  },
 
-    async getAttendanceForRange(params: {
+  async getAttendanceForRange(params: {
     userId: string;
     classId: string;
     startDate: string;
@@ -256,9 +256,9 @@ export const attendanceService = {
       if (isNetworkFailure(error)) return mergePendingRecords(cached, pending, params.userId);
       throw error;
     }
-  }
+  },
 
-    async saveAttendance(
+  async saveAttendance(
     userId: string,
     records: {
       classId: string;
