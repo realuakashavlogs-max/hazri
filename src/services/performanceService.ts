@@ -177,7 +177,7 @@ export const performanceService = {
       return mergePendingPerformance(base, pendingMatch ? [pendingMatch] : [])[0] || null;
     } catch (error) {
       const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
-        error instanceof TypeError || /fetch|network|offline|timeout/i.test(String((error as Error)?.message || error));
+        error instanceof TypeError || /fetch|network|offline|timeout|abort|signal is aborted/i.test(String((error as Error)?.message || error));
       if (networkFailure) {
         return mergePendingPerformance(cachedMatch ? [cachedMatch] : [], pendingMatch ? [pendingMatch] : [])[0] || null;
       }
@@ -222,7 +222,7 @@ export const performanceService = {
       return mergePendingPerformance(fresh.length > 0 || cachedMatching.length === 0 ? fresh : cachedMatching, pendingMatching);
     } catch (error) {
       const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
-        error instanceof TypeError || /fetch|network|offline|timeout/i.test(String((error as Error)?.message || error));
+        error instanceof TypeError || /fetch|network|offline|timeout|abort|signal is aborted/i.test(String((error as Error)?.message || error));
       if (networkFailure) return mergePendingPerformance(cachedMatching, pendingMatching);
       throw error;
     }
@@ -254,7 +254,7 @@ export const performanceService = {
       return mergePendingPerformance(fresh.length > 0 || cachedMatching.length === 0 ? fresh : cachedMatching, pendingMatching);
     } catch (error) {
       const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
-        error instanceof TypeError || /fetch|network|offline|timeout/i.test(String((error as Error)?.message || error));
+        error instanceof TypeError || /fetch|network|offline|timeout|abort|signal is aborted/i.test(String((error as Error)?.message || error));
       if (networkFailure) return mergePendingPerformance(cachedMatching, pendingMatching);
       throw error;
     }
@@ -298,7 +298,7 @@ export const performanceService = {
       return mergePendingPerformance(fresh.length > 0 || cachedMatching.length === 0 ? fresh : cachedMatching, pendingMatching);
     } catch (error) {
       const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
-        error instanceof TypeError || /fetch|network|offline|timeout/i.test(String((error as Error)?.message || error));
+        error instanceof TypeError || /fetch|network|offline|timeout|abort|signal is aborted/i.test(String((error as Error)?.message || error));
       if (networkFailure) return mergePendingPerformance(cachedMatching, pendingMatching);
       throw error;
     }
@@ -358,7 +358,7 @@ export const performanceService = {
       const isNetworkErr =
         (typeof navigator !== 'undefined' && !navigator.onLine) ||
         err instanceof TypeError ||
-        /fetch|network|offline/i.test(err?.message || '');
+        /fetch|network|offline|abort|signal is aborted/i.test(err?.message || '');
 
       if (isNetworkErr) {
         await enqueuePerformance([pendingRow]);
