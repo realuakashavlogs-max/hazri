@@ -12,6 +12,8 @@ import { setAppLanguage } from '../lib/i18n';
 import { getTotalPendingSyncCount } from '../lib/offlineQueue';
 import { attendanceService } from '../services/attendanceService';
 import { performanceService } from '../services/performanceService';
+import { classesService } from '../services/classesService';
+import { studentsService } from '../services/studentsService';
 import { useAuth } from './AuthContext';
 
 interface SettingsContextType {
@@ -55,6 +57,39 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     applyTheme(settings);
   }, [settings, applyTheme]);
+
+  // Download the signed-in user's core records while online so the app has a usable
+  // local snapshot before the connection is lost. This is intentionally separate
+  // from the 15-second write-queue retry loop.
+  const warmOfflineCache = useCallback(async () => {
+    if (!user || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+    try {
+      const classes = await classesService.getClasses(user.id);
+      await studentsService.getStudents(user.id);
+      await Promise.all(classes.map((cls) =>
+        attendanceService.getAttendanceForRange({
+          userId: user.id,
+          classId: cls.id,
+          startDate: '2000-01-01',
+          endDate: '2100-01-01',
+        })
+      ));
+      await performanceService.getPerformanceForRange({
+        userId: user.id,
+        startDate: '2000-01-01',
+        endDate: '2100-01-01',
+      });
+    } catch (error) {
+      console.error('[Hazri offline] Initial offline cache download failed:', error);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    void warmOfflineCache();
+    const handleOnline = () => { void warmOfflineCache(); };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [warmOfflineCache]);
 
   const flushAndRefresh = useCallback(async () => {
     if (user && typeof navigator !== 'undefined' && navigator.onLine) {
