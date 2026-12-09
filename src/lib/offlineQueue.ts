@@ -118,6 +118,37 @@ export async function saveCachedRows<T extends CacheRow>(
   await tx.done;
 }
 
+export async function replaceCachedRows<T extends CacheRow>(
+  storeName: CacheStoreName,
+  userId: string,
+  rows: T[]
+): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction([storeName, 'cache_meta'], 'readwrite');
+  const store = tx.objectStore(storeName);
+  const metaStore = tx.objectStore('cache_meta');
+  const existing = (await store.getAll()) as CacheRow[];
+
+  // Classes and students are fetched as complete user-scoped snapshots.
+  // Replace that user's snapshot so remote deletions and empty results are respected.
+  for (const row of existing) {
+    if (row.user_id === userId) await store.delete(row.id);
+  }
+  for (const row of rows) await store.put(row as never);
+
+  await metaStore.put({
+    id: `${META_PREFIX}${storeName}:${userId}`,
+    user_id: userId,
+    snapshot_count: rows.length,
+  });
+  await metaStore.put({
+    id: `last-sync:${userId}`,
+    user_id: userId,
+    last_successful_sync: new Date().toISOString(),
+  });
+  await tx.done;
+}
+
 export async function getCachedRows<T>(
   storeName: CacheStoreName,
   userId: string
