@@ -38,7 +38,7 @@ export const classesService = {
       }
       throw error;
     }
-  }
+  },
 
   async createClass(params: { name: string; class_type: 'hifz' | 'nazira' | 'school_time' | 'other' | 'alim'; session_time?: 'morning' | 'evening' | null }): Promise<ClassItem> {
     ensureConfigured();
