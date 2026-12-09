@@ -307,7 +307,9 @@ export const attendanceService = {
             .eq('user_id', userId)
             .eq('student_id', r.studentId)
             .eq('record_date', r.attendanceDate)
-        ));
+        )).catch((syncError) => {
+          console.warn('[Hazri offline] Attendance saved; optional Sabaq status refresh will retry later.', syncError);
+        });
       }
       await recordSuccessfulSync(userId);
       return { queuedOffline: false, count: rowsToQueue.length };
