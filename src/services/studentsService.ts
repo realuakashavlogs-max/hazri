@@ -62,7 +62,7 @@ export const studentsService = {
       return filterClass(fresh.length > 0 || cachedRows.length === 0 ? fresh : cachedRows);
     } catch (error) {
       const networkFailure = (typeof navigator !== 'undefined' && !navigator.onLine) ||
-        error instanceof TypeError || /fetch|network|offline|timeout/i.test(String((error as Error)?.message || error));
+        error instanceof TypeError || /fetch|network|offline|timeout|abort|signal is aborted/i.test(String((error as Error)?.message || error));
       if (networkFailure) {
         if (cachedRows.length > 0 || snapshotCount === 0) return cached;
         throw new OfflineCacheMissError('Student list');
