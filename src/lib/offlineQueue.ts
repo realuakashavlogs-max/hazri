@@ -110,6 +110,11 @@ export async function saveCachedRows<T extends CacheRow>(
       snapshot_count: 0,
     });
   }
+  await metaStore.put({
+    id: `last-sync:${userId}`,
+    user_id: userId,
+    last_successful_sync: new Date().toISOString(),
+  });
   await tx.done;
 }
 
